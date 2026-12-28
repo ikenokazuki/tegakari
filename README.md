@@ -89,6 +89,8 @@ const report = await inspect(bytes, pixels, { original, templates: await latestT
 
 **模様**: 同じ会社の画像に共通する、目に見えない模様です。画像を 1024×1024 に引き伸ばし、`data/` にある型と比べます。余白のあるスクリーンショットや、四辺を切った画像では、元の絵の位置を探してから比べます。Google や OpenAI が説明している透かしと同じものかは、確かめていません。各社の公式の検出器の代わりにはなりません。
 
+それぞれの調べ方と、その理由は、[検出のしくみ](docs/how-it-works.md)で、画像の作りから順に説明しています。
+
 手がかりを 1 つずつ使うための関数（`readTraces`、`readWatermark`、`findPattern`、`checkFill`、`checkLines`）も、`tegakari` から取り出せます。
 
 ## 見つかる割合
