@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { createReader } from '../src/c2pa'
 import { decode } from '../src/decode'
-import { inspect } from '../src/index'
+import { inspect, latestTemplates, loadTemplates, TEMPLATES } from '../src/index'
 import { buildSite } from '../tools/site'
 import { bytes, fixtures, toPng, withText } from './images'
 import { drawing, wobbly } from './paint'
@@ -64,6 +64,11 @@ test('ブラウザでも Bun と同じ判定になり、画像を外へ送らな
   const probe = `addEventListener('securitypolicyviolation', e => done(e.effectiveDirective)); fetch('https://example.com/', { mode: 'no-cors' }).then(() => done('sent'), () => {})`
   expect(await view.evaluate<string>(`new Promise(done => { ${probe} })`)).toBe('connect-src')
   expect(await view.evaluate<string>(`new Promise(done => { new Worker(URL.createObjectURL(new Blob([${JSON.stringify(`const done = v => postMessage(v); ${probe}`)}]))).onmessage = e => done(e.data) })`)).toBe('connect-src')
+})
+test('試用ページと一緒に、最新の型も配る', async () => {
+  const errors: unknown[] = []
+  expect(await latestTemplates({ url: `${server.url}data/v1/templates.json`, onError: e => errors.push(e) })).toEqual({ list: TEMPLATES, data: await loadTemplates() })
+  expect(errors).toEqual([])
 })
 test('読めない画像では理由を出し、次の画像はまた調べられる', async () => {
   errors.length = 0

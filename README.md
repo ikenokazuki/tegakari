@@ -2,7 +2,7 @@
 
 画像に、生成 AI で作られた手がかりがないかを調べる TypeScript のライブラリとコマンドです。学習モデルを使わず、画像をどこにも送りません。Bun、Node、ブラウザで動きます。
 
-*Looks for clues that an image was made with generative AI: metadata, C2PA signatures, open watermarks, faint patterns shared by images from Google and OpenAI, uneven flat colors, and uneven line darkness. No model, no network access. It returns reasons and locations, not a verdict of proof. Messages are in Japanese; `clue.kind` and `clue.strength` are stable identifiers.*
+*Looks for clues that an image was made with generative AI: metadata, C2PA signatures, open watermarks, faint patterns shared by images from Google and OpenAI, uneven flat colors, and uneven line darkness. No model, and images never leave your machine. It returns reasons and locations, not a verdict of proof. Messages are in Japanese; `clue.kind` and `clue.strength` are stable identifiers.*
 
 **断定には使えません。** どこを見るべきかを示すためのもので、AI で作ったかどうかは人が決めてください。人の作品も疑うことがあり、手がかりがないことは、AI を使っていない証明になりません。
 
@@ -48,6 +48,23 @@ const read = await createReader(wasm) // @contentauth/c2pa-wasm/c2pa.wasm の中
 const signature = await read(bytes)   // { state: 'trusted', ai: 'self', issuer, time } か null
 const report = await inspect(bytes, pixels, { original, signature })
 ```
+
+### 更新せずに、最新の型を使う
+
+模様の型は、生成 AI が変わると古くなります。`latestTemplates` を使うと、`tegakari` の版を上げなくても、公開中の最新の型で調べます。
+
+```ts
+import { inspect, latestTemplates } from 'tegakari'
+
+const report = await inspect(bytes, pixels, { original, templates: await latestTemplates() })
+```
+
+- 画像のたびに呼んでかまいません。確かめに行くのは 1 日 1 回で、型が変わっていなければ 1 KB ほど、変わっていれば 1.6 MB ほどを受け取ります。
+- 受け取るだけで、画像も使い方も送りません。この関数を呼ばなければ、通信はしません。
+- 取ってこられないか、中身が壊れていれば、直前の型か内蔵の型で続け、1 時間後にまた確かめます。例外は投げません。失敗を知りたいときは `onError` を渡します。
+- 通信先は GitHub Pages です。社内のサーバーに写しを置くなら、`url` に `templates.json` の場所を渡します。`.bin` のファイルも同じ場所に置きます。
+- 替わるのは模様の型だけです。C2PA の発行元のリスト、境目、調べ方が変わったときは、`tegakari` の更新が要ります。
+- 型が替わると、同じ画像でも結果が変わることがあります。結果を固定したいときは使わないでください。
 
 ### 平らな塗りの絵だと分かっているとき
 
@@ -118,7 +135,7 @@ const report = await inspect(bytes, pixels, { original, signature })
 
 ## 更新のしかた
 
-模様の型、C2PA の発行元のリスト、上の表は、GitHub Actions が毎週点検します。型が古くなったら作り直し、人の絵で誤りが出ないことを確かめてから、取り込みの依頼を作ります。取り込むかどうかは人が決めます。詳しくは [CONTRIBUTING.md](CONTRIBUTING.md) を見てください。
+模様の型、C2PA の発行元のリスト、上の表は、GitHub Actions が毎週点検します。型が古くなったら作り直し、人の絵で誤りが出ないことを確かめてから、取り込みの依頼を作ります。取り込むかどうかは人が決めます。取り込むと、新しい版が npm に出て、`latestTemplates` で受け取る型も新しくなります。詳しくは [CONTRIBUTING.md](CONTRIBUTING.md) を見てください。
 
 個人が、できる範囲で続けているものです。返事や修正の約束はありません。1.0 になるまでは、版が上がったときに使い方が変わることがあります。
 
