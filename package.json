@@ -1,0 +1,77 @@
+{
+  "name": "tegakari",
+  "version": "0.1.0",
+  "description": "Signals that an image may be AI-generated: uneven flat colors, embedded metadata, open watermarks, and shared faint patterns. No model, no dependencies. Browser, Bun and Node.",
+  "type": "module",
+  "license": "MIT",
+  "author": "ikeno",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ikenokazuki/tegakari.git"
+  },
+  "keywords": [
+    "ai-generated",
+    "image",
+    "detection",
+    "watermark",
+    "c2pa",
+    "iptc"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js"
+    },
+    "./decode": {
+      "types": "./dist/decode.d.ts",
+      "browser": "./dist/decode.browser.js",
+      "bun": "./src/decode.bun.ts",
+      "import": "./dist/decode.js"
+    },
+    "./c2pa": {
+      "types": "./dist/c2pa.d.ts",
+      "bun": "./src/c2pa.ts",
+      "import": "./dist/c2pa.js"
+    }
+  },
+  "bin": {
+    "tegakari": "./dist/cli.js"
+  },
+  "files": [
+    "data/*.js",
+    "data/*.d.ts",
+    "dist",
+    "src",
+    "LICENSE",
+    "NOTICE",
+    "README.md"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "site": "bun tools/site.ts",
+    "typecheck": "tsc && tsc -p tsconfig.build.json --noEmit",
+    "prepack": "rm -rf dist && tsc -p tsconfig.build.json",
+    "test": "bun test --parallel --timeout 300000"
+  },
+  "devDependencies": {
+    "@contentauth/c2pa-wasm": "0.15.5",
+    "@types/bun": "1.5.0",
+    "@types/node": "^26.6.12",
+    "sharp": "^0.35.6",
+    "typescript": "^7.1.2"
+  },
+  "peerDependencies": {
+    "@contentauth/c2pa-wasm": "^0.15.5",
+    "sharp": ">=0.34"
+  },
+  "peerDependenciesMeta": {
+    "@contentauth/c2pa-wasm": {
+      "optional": true
+    },
+    "sharp": {
+      "optional": true
+    }
+  }
+}

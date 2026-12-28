@@ -1,0 +1,126 @@
+# tegakari
+
+画像に、生成 AI で作られた手がかりがないかを調べる TypeScript のライブラリとコマンドです。学習モデルを使わず、画像をどこにも送りません。Bun、Node、ブラウザで動きます。
+
+*Looks for clues that an image was made with generative AI: metadata, C2PA signatures, open watermarks, faint patterns shared by images from Google and OpenAI, uneven flat colors, and uneven line darkness. No model, no network access. It returns reasons and locations, not a verdict of proof. Messages are in Japanese; `clue.kind` and `clue.strength` are stable identifiers.*
+
+**断定には使えません。** どこを見るべきかを示すためのもので、AI で作ったかどうかは人が決めてください。人の作品も疑うことがあり、手がかりがないことは、AI を使っていない証明になりません。
+
+## 使い方
+
+入れずに試すなら、[試用ページ](https://ikenokazuki.github.io/tegakari/)に画像を入れてください。画像はブラウザの中だけで調べます。
+
+### コマンド
+
+```sh
+bunx --bun tegakari 画像.png           # Bun なら、ほかに何も要らない
+npm install tegakari sharp             # Node では、画像を開くために sharp（0.34 以上）が要る
+npx tegakari 画像.png                  # --json で JSON、--flat で平らな絵向け
+npm install @contentauth/c2pa-wasm     # 入れておくと、C2PA の署名も確かめる
+```
+
+終了コードは、手がかりなしか判定不能なら 0、手がかりありなら 1、読めない画像なら 2 です。
+
+### ライブラリ
+
+```ts
+import { inspect } from 'tegakari'
+import { decode } from 'tegakari/decode' // JPEG、PNG、WebP を画素に直す。Node では sharp が要る
+
+const { pixels, original } = await decode(bytes)
+const report = await inspect(bytes, pixels, { original, name: 'ファイル名.png' })
+
+report.verdict // 'evidence' | 'strong' | 'check' | 'none' | 'unknown'
+report.clues   // [{ kind: 'pattern', strength: 'strong', text: '理由', where: 範囲か null }]
+```
+
+- 自分で画像を開くなら、`decode` の代わりに `{ data, width, height }` を渡します。`data` は 1 画素 4 バイト（赤、緑、青、不透明度）で、`canvas` の `getImageData` の結果をそのまま渡せます。
+- 手がかりのない画像では、1 枚に数秒かかります。ブラウザでは Worker の中で呼んでください。
+- `kind` は、効かなくなった手がかりを外したり、新しいものを足したりすると変わります。知らない `kind` は、`strength` と `text` で扱ってください。
+- 場所の地図は、塗りなら `report.fill.map`、線なら `report.line.map` にあります。
+
+C2PA の署名は、`@contentauth/c2pa-wasm` を入れて別に確かめ、結果を渡します。
+
+```ts
+import { createReader } from 'tegakari/c2pa'
+
+const read = await createReader(wasm) // @contentauth/c2pa-wasm/c2pa.wasm の中身
+const signature = await read(bytes)   // { state: 'trusted', ai: 'self', issuer, time } か null
+const report = await inspect(bytes, pixels, { original, signature })
+```
+
+### 平らな塗りの絵だと分かっているとき
+
+塗りと線の検査は、平らな塗りの絵でしか意味を持ちません。何も指定しなければ、同じ色の面が多い絵にだけ使い、強さは「要確認」までにします。調べるものがロゴやアニメ塗りの絵だと分かっているなら、`flat: true`（コマンドでは `--flat`）で、必ず使うようにできます。
+
+面の色が決まっている絵なら、`palette: { colors: [[255, 204, 0]], threshold: 0.75 }` のように渡すと、その色に近い面だけを別に調べます。`threshold` は、自分の絵で試して決めてください。
+
+## 手がかり
+
+| `kind` | 調べるもの | 強さ |
+|---|---|---|
+| `record` | ファイルの記録にある AI の表示。IPTC、中国の規格（GB 45438-2025）、Canva、Samsung、Grok、Stable Diffusion 系の設定値 | 証拠 |
+| `signature` | C2PA の署名つきの記録にある、AI の表示 | 証拠 |
+| `watermark` | Stable Diffusion、FLUX.2 の公開の透かし | 証拠 |
+| `pattern` | Google と OpenAI の画像の全体に入っている、かすかな共通の模様 | 強い疑い |
+| `name` | 生成 AI のサービスが付けるファイル名の形 | 強い疑い |
+| `fill` | 同じ色に見える面の、細かい色のばらつき | 要確認（`flat` なら強い疑いまで） |
+| `line` | 黒い線の、細かい濃さのぶれ | 要確認（`flat` なら強い疑いまで） |
+| `palette` | 渡した色に近い面の、細かい色のばらつき | 要確認 |
+
+**塗りと線**: 人がソフトで塗った面は、離れた場所でも色がまったく同じです。生成 AI の面や線は、同じ色に見えても少しずつずれます。記録や模様が消えていても、絵そのものに残るので調べられます。
+
+**模様**: 同じ会社の画像に共通する、目に見えない模様です。画像を 1024×1024 に引き伸ばし、`data/` にある型と比べます。余白のあるスクリーンショットや、四辺を切った画像では、元の絵の位置を探してから比べます。Google や OpenAI が説明している透かしと同じものかは、確かめていません。各社の公式の検出器の代わりにはなりません。
+
+手がかりを 1 つずつ使うための関数（`readTraces`、`readWatermark`、`findPattern`、`checkFill`、`checkLines`）も、`tegakari` から取り出せます。
+
+## 見つかる割合
+
+公開されているデータ集の新しい画像で測った割合です。Gemini と GPT の行は、データ集に新しい画像が増えるたびに、毎週の点検で測り直します。ほかの行のデータ集はもう増えないので、測ったのは 1 回だけです。塗りと線は、平らな絵と判定したものの中での割合です。平らな絵の枚数が少ない行は、参考程度に見てください。
+
+<!-- rates -->
+| モデル | データ集 | 測った日 | 枚数 | 模様 | 塗り（平らな絵の枚数） | 線（同じ） | どれか 1 つ以上 |
+|---|---|---|---:|---:|---:|---:|---:|
+| Gemini（データ集では banana3） | [gpt-generated-image-collection](https://huggingface.co/datasets/winrisef/gpt-generated-image-collection) | 2026-12-27 | 40 | 100% | 100%（4 枚） | 75% | 100% |
+| GPT（モデル名の記載なし） | [gpt-generated-image-collection](https://huggingface.co/datasets/winrisef/gpt-generated-image-collection) | 2026-12-27 | 40 | 100% | 100%（7 枚） | 29% | 100% |
+| Nano Banana Pro | [nano-banana-pro-generated-1k](https://huggingface.co/datasets/ash12321/nano-banana-pro-generated-1k) | 2026-12-27 | 40 | 100% | 100%（13 枚） | 31% | 100% |
+| GPT Image 2 | [gpt-image-2-prompts-datasets](https://huggingface.co/datasets/Goku-OpenLab/gpt-image-2-prompts-datasets) | 2026-12-27 | 40 | 85% | 76%（21 枚） | 95% | 98% |
+<!-- /rates -->
+
+生成 AI の作り方が変われば、どの手がかりも効かなくなることがあります。使う前に、測った日を見てください。
+
+## 人の作品を疑う割合
+
+加工していない画像を、何も指定せずに調べたとき、手がかりが出た枚数です。2026 年 12 月に測りました。
+
+| 人が作った画像 | 手がかりが出た |
+|---|---:|
+| 写真 24 枚（Kodak の試験用の画像） | 1 |
+| 絵画 90 枚 | 11 |
+| クリップアート 60 枚（Openclipart） | 1 |
+| 平らな塗りの商用の絵 200 枚（公開していないもの） | 12 |
+
+- 出たのは、どれも塗りか線です。模様は、人の画像とほかの生成 AI の画像 526 枚で 0 枚でした。
+- 写真に `flat: true` を付けると、ほとんどが疑われます。平らな塗りの絵にだけ使ってください。
+- 筆や鉛筆の質感がある絵、グラデーション、写真を貼った絵は、人が作ったものでも疑われやすくなります。
+- 境目は手元の画像を見て決めたので、ほかの画像ではこれより多く疑う可能性があります。
+
+## 限界
+
+- 模様は、JPEG での保存し直し、0.7 倍ほどの縮小、四辺の切り抜きなら、多くの画像で見つかります。0.5 倍より小さく縮めた画像、左右を反転した画像、回転した画像、別の絵の一部に小さく置いた画像では見つかりません。切り抜いてから大きさを変えた画像も苦手です。
+- 模様を調べられるのは Google と OpenAI だけです。OpenAI は、2026 年 4 月 25 日より前の画像には模様がありません。
+- 記録と署名は、保存し直したり、SNS に載せたりすると消えます。公開の透かしは、JPEG で保存し直すと消えます。
+- C2PA は、カメラや普通の編集ソフトも付けます。署名があるだけでは、AI の手がかりにしません。
+- 塗りと線は、生成した後に色を整理したり、線を引き直したりすると見つからなくなります。
+- 既存の絵を ChatGPT、Gemini、Grok に描き直させた画像では、まとまった数を試していません。
+- 圧縮された PNG の文字列（`zTXt`、圧縮した `iTXt`）は読みません。
+
+## 更新のしかた
+
+模様の型、C2PA の発行元のリスト、上の表は、GitHub Actions が毎週点検します。型が古くなったら作り直し、人の絵で誤りが出ないことを確かめてから、取り込みの依頼を作ります。取り込むかどうかは人が決めます。詳しくは [CONTRIBUTING.md](CONTRIBUTING.md) を見てください。
+
+個人が、できる範囲で続けているものです。返事や修正の約束はありません。1.0 になるまでは、版が上がったときに使い方が変わることがあります。
+
+## ライセンス
+
+MIT。`readWatermark` は、[invisible-watermark](https://github.com/ShieldMnt/invisible-watermark)（MIT）の読み取り方を移したものです。模様の型と、C2PA の発行元のリストの出どころは [NOTICE](NOTICE) にあります。

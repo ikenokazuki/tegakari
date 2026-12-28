@@ -1,0 +1,71 @@
+import type { Pixels } from './fill.js'
+import { findFrames } from './frames.js'
+import { green, matchPattern, PATTERN_LENGTH, PATTERN_SIZE, type Plane, spectrumOf } from './pattern.js'
+import { type Rect, resample } from './resize.js'
+import { loadTemplates, type Template, TEMPLATES } from './templates.js'
+
+/**
+ * found は、score が threshold 以上のときに true。cropped は、切り抜かれた画像とみて照合したときに true。
+ * frame は、画像の一部だけで見つかったときの、その範囲
+ */
+export interface PatternHit { maker: Template['maker']; score: number; threshold: number; cropped: boolean; frame: Rect | null; found: boolean }
+
+export const WHOLE_THRESHOLD = 5
+export const CROPPED_THRESHOLD = 6 // 位置を変えて何度も比べるので、偶然の一致に備えて高くする
+export const TRIMMED_THRESHOLD = 7 // 縦と横の両方で位置を変えるので、さらに高くする
+const X_LONG_SIDES = [1200, 2048] // X は、長い辺をこのどちらかに縮めて配る
+
+/** 型と、その中身。data には、list の順に PATTERN_LENGTH 個ずつ並べる */
+export interface TemplateSet { list: readonly Template[]; data: Int8Array }
+
+const spectrumAt = (p: Plane, width: number, height: number) => spectrumOf({ data: resample(p.data, 1, p.width, p.height, width, height), width, height })
+/** 絵の全体を、照合に使う大きさに引き伸ばして波を読む。型を作るときも、これを使う */
+export const wholeSpectrum = (pixels: Pixels): Float32Array => spectrumAt(green(pixels), PATTERN_SIZE, PATTERN_SIZE)
+const best = (hits: PatternHit[]) => hits.reduce((a, b) => b.score > a.score ? b : a)
+
+/**
+ * Google と OpenAI の画像に共通する模様を探す。original は、渡す前に縮めたときの、元の画像の大きさ。
+ * set を渡すと、組み込みの型の代わりに使う。
+ * 見つからない画像では、切り抜かれた場合をすべて試すので数秒かかる。ブラウザでは Worker の中で呼ぶとよい
+ */
+export async function findPattern(pixels: Pixels, original: { width: number; height: number } = pixels, set?: TemplateSet): Promise<PatternHit> {
+  const { list, data } = set ?? { list: TEMPLATES, data: await loadTemplates() }, template = (i: number) => data.subarray(i * PATTERN_LENGTH, (i + 1) * PATTERN_LENGTH)
+  const compare = (p: Plane, frame: Rect | null) => {
+    const spectrum = spectrumAt(p, PATTERN_SIZE, PATTERN_SIZE)
+    return best(list.map(({ maker }, i) => {
+      const score = matchPattern(spectrum, template(i))
+      return { maker, score, threshold: WHOLE_THRESHOLD, cropped: false, frame, found: score >= WHOLE_THRESHOLD }
+    }))
+  }
+  const plane = green(pixels), whole = compare(plane, null)
+  if (whole.found) return whole
+
+  // スクリーンショットのように、余白や文字と一緒に写った絵
+  for (const frame of findFrames(pixels)) {
+    const hit = compare(green(pixels, frame), frame)
+    if (hit.found) return hit
+  }
+
+  // 上下だけ、または左右だけを切り取った画像。元の形の中に置いたときの大きさに引き伸ばす。縮小や拡大の後でもよい
+  const aspect = pixels.width / pixels.height, spectra = new Map<string, Float32Array>(), hits: PatternHit[] = []
+  const place = (i: number, width: number, height: number, threshold: number) => {
+    const key = `${width}x${height}`, cut = spectra.get(key) ?? spectrumAt(plane, width, height) // 同じ大きさの波は使い回す
+    spectra.set(key, cut)
+    const score = matchPattern(cut, template(i), { x: PATTERN_SIZE - width, y: PATTERN_SIZE - height })
+    hits.push({ maker: list[i]!.maker, score, threshold, cropped: true, frame: null, found: score >= threshold })
+  }
+  for (const [i, { sizes }] of list.entries()) for (const [w, h] of sizes) {
+    const width = Math.round(PATTERN_SIZE * Math.min(1, aspect * h / w)), height = Math.round(PATTERN_SIZE * Math.min(1, w / h / aspect))
+    const short = Math.min(width, height)
+    if (short >= 400 && short <= 1014) place(i, width, height, CROPPED_THRESHOLD)
+  }
+  // 四辺を切り取った画像。元の大きさが分からないと置けないので、切り取った後に縮小や拡大をしていないものだけを調べる
+  if (!hits.some(h => h.found)) for (const [i, { sizes }] of list.entries()) for (const [w, h] of sizes) {
+    for (const k of new Set([1, ...X_LONG_SIDES.map(side => Math.min(1, side / Math.max(w, h)))])) {
+      const width = Math.round(PATTERN_SIZE * original.width / Math.round(w * k)), height = Math.round(PATTERN_SIZE * original.height / Math.round(h * k))
+      if (Math.min(width, height) >= PATTERN_SIZE / 2 && Math.max(width, height) < PATTERN_SIZE) place(i, width, height, TRIMMED_THRESHOLD)
+    }
+  }
+  const found = hits.filter(h => h.found)
+  return found.length ? best(found) : whole
+}

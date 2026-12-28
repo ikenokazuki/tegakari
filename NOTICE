@@ -1,0 +1,15 @@
+tegakari
+Copyright (c) 2026 ikeno
+
+This package includes data derived from the following works.
+
+data/templates.js
+  Averages computed from images in public collections. No image is included.
+  - winrisef/gpt-generated-image-collection (MIT), https://huggingface.co/datasets/winrisef/gpt-generated-image-collection
+  - ash12321/nano-banana-pro-generated-1k (MIT), https://huggingface.co/datasets/ash12321/nano-banana-pro-generated-1k
+  - Goku-OpenLab/gpt-image-2-prompts-datasets (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/), https://huggingface.co/datasets/Goku-OpenLab/gpt-image-2-prompts-datasets
+
+data/trust.js
+  Unmodified copies of public certificate lists, joined into one file.
+  - C2PA Trust List and C2PA TSA Trust List, C2PA (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/), https://github.com/c2pa-org/conformance-public
+  - Interim trust anchors, Adobe (Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0), https://github.com/contentauth/verify-site

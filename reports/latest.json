@@ -1,0 +1,58 @@
+[
+  {
+    "id": "gemini-3",
+    "date": "2026-12-27",
+    "newest": "images/Gemini/banana3-3/banana3-493.webp",
+    "rates": {
+      "images": 40,
+      "flat": 4,
+      "record": 0,
+      "pattern": 1,
+      "fill": 1,
+      "line": 0.75,
+      "any": 1
+    }
+  },
+  {
+    "id": "gpt",
+    "date": "2026-12-27",
+    "newest": "images/GPT/batches/batch-0102/20400.png",
+    "rates": {
+      "images": 40,
+      "flat": 7,
+      "record": 1,
+      "pattern": 1,
+      "fill": 1,
+      "line": 0.286,
+      "any": 1
+    }
+  },
+  {
+    "id": "nano-banana-pro",
+    "date": "2026-12-27",
+    "newest": "image_0200.png",
+    "rates": {
+      "images": 40,
+      "flat": 13,
+      "record": 0.275,
+      "pattern": 1,
+      "fill": 1,
+      "line": 0.308,
+      "any": 1
+    }
+  },
+  {
+    "id": "gpt-image-2",
+    "date": "2026-12-27",
+    "newest": "gpt-image-2/images/4/GI2_21968_0.jpg",
+    "rates": {
+      "images": 40,
+      "flat": 21,
+      "record": 0,
+      "pattern": 0.85,
+      "fill": 0.762,
+      "line": 0.952,
+      "any": 0.975
+    }
+  }
+]

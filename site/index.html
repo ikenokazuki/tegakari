@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="content-security-policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; img-src blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>tegakari: 画像に生成 AI の手がかりを探す</title>
+<meta name="description" content="画像を入れると、生成 AI で作られた手がかりがないかを調べます。画像はこのブラウザの中だけで調べ、どこにも送りません。">
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #22262b; --soft: #5b636d; --line: #d9dde2; --paper: #f5f6f8; --card: #fff; --accent: #1f5fae;
+    --bad: #b3261e; --bad-bg: #fcebe9; --warn: #8a5300; --warn-bg: #fdf1dc; --plain: #3f4a56; --plain-bg: #eceff2;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.7 system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 24px 20px 64px; }
+  h1 { font-size: 1.35rem; margin: 0 0 4px; }
+  h2 { font-size: 1rem; margin: 0 0 8px; }
+  p { margin: 0; }
+  .lead, .note, figcaption { color: var(--soft); }
+  .drop { display: block; margin: 20px 0; padding: 28px 16px; border: 2px dashed #a9b2bd; border-radius: 10px; background: var(--card); text-align: center; cursor: pointer; }
+  .drop:hover, .over .drop { border-color: var(--accent); background: #eef4fb; }
+  .drop:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .drop strong { color: var(--accent); }
+  .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .status { margin: 16px 0; padding: 14px 16px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); }
+  :where(#verdict) { padding: 16px 20px; border-radius: 10px; border-left: 8px solid; }
+  #verdict h2 { font-size: 1.4rem; margin: 0; }
+  #clues { margin: 16px 0; padding-left: 1.3em; } #clues:empty { display: none; }
+  .flat { display: block; margin: -8px 0 20px; } pre { overflow-x: auto; padding: 12px 16px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); }
+  .evidence, .strong { background: var(--bad-bg); border-color: var(--bad); } .evidence h2, .strong h2 { color: var(--bad); }
+  .check { background: var(--warn-bg); border-color: #d38a16; } .check h2 { color: var(--warn); }
+  .none, .unknown { background: var(--plain-bg); border-color: #8b96a3; } .none h2, .unknown h2 { color: var(--plain); }
+  .pictures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; margin: 20px 0; }
+  figure { margin: 0; }
+  figure img, figure canvas { display: block; max-width: 100%; max-height: 72vh; width: auto; height: auto; margin: 0 auto; border: 1px solid var(--line); background: #fff; }
+  figcaption { font-size: .875rem; margin-top: 6px; }
+  .key { display: inline-block; width: 1em; height: 1em; margin: 0 4px 0 10px; vertical-align: -.15em; border: 1px solid #0003; }
+  .key.even { background: #8fd3a6; } .key.uneven { background: repeating-linear-gradient(45deg, #e5483b 0 2px, #f6aba4 2px 5px); } .key.line { background: none; border: 2px solid #c76a00; }
+  dl { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+  dl > div { display: grid; grid-template-columns: 11em 1fr; gap: 4px 16px; padding: 10px 16px; border-top: 1px solid var(--line); }
+  dl > div:first-child { border-top: 0; }
+  dt { font-weight: 600; } dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+  aside { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line); font-size: .9375rem; }
+  aside ul { margin: 0 0 12px; padding-left: 1.3em; } a { color: var(--accent); }
+  @media (max-width: 560px) { dl > div { grid-template-columns: 1fr; } }
+</style>
+<main>
+  <h1>tegakari</h1>
+  <p>画像に、生成 AI で作られた手がかりがないかを調べます。画像はこのブラウザの中だけで調べ、どこにも送りません。</p>
+  <p class="lead" lang="en">Finds signs that an image was made with generative AI. Everything runs in your browser; the image is never uploaded.</p>
+  <label class="drop">
+    <input type="file" id="file" accept="image/jpeg,image/png,image/webp">
+    <strong>画像を選ぶ</strong>、またはここにドロップ、貼り付け<br>
+    <span class="note">JPEG、PNG、WebP。5,000 万画素まで</span>
+  </label>
+  <label class="flat"><input type="checkbox" id="flat"> キャラクターやロゴのような、平らな塗りの絵だと分かっている（塗りと線の検査を強めに使う）</label>
+  <div id="status" class="status" role="status" hidden></div>
+  <section id="result" hidden>
+    <div id="verdict"></div>
+    <ul id="clues"></ul>
+    <div class="pictures">
+      <figure><img id="original" alt="調べた画像"><figcaption>調べた画像</figcaption></figure>
+      <figure><canvas id="map" role="img" aria-label="塗りと線の地図"></canvas>
+        <figcaption>塗りと線の地図 <span class="key even"></span>そろっている <span class="key uneven"></span>ばらついている <span class="key line"></span>線がぶれている（薄い所は調べていない）</figcaption></figure>
+    </div>
+    <h2>内訳</h2>
+    <dl id="details"></dl>
+  </section>
+  <aside>
+    <h2>見るときの注意</h2>
+    <ul>
+      <li>断定には使えません。どこを見るべきかを示すためのもので、AI で作ったかどうかは人が決めてください。</li>
+      <li>手がかりがなくても、AI を使っていない証明にはなりません。記録と署名は、スクリーンショットや保存し直しで消えます。</li>
+      <li>塗りと線の検査は、平らな塗りの絵のためのものです。写真や、筆の跡を残した絵では、地図が赤くなっても意味はありません。</li>
+      <li>SynthID を読んでいるわけではありません。公式の確認は、<a href="https://synthid.com" rel="noreferrer">SynthID（Google）</a>と <a href="https://openai.com/research/verify/" rel="noreferrer">OpenAI</a> でできます。</li>
+    </ul>
+    <p>同じ仕組みを、TypeScript のライブラリとコマンドとして配っています: <a href="https://github.com/ikenokazuki/tegakari">使い方と、測った精度</a></p>
+  </aside>
+</main>
+<script type="module" src="main.js"></script>
+</html>

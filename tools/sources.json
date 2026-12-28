@@ -1,0 +1,40 @@
+[
+  {
+    "id": "gemini-3",
+    "maker": "google",
+    "model": "Gemini（データ集では banana3）",
+    "template": "google",
+    "repo": "winrisef/gpt-generated-image-collection",
+    "files": "^images/Gemini/banana[^/]+/[^/]+\\.webp$",
+    "license": "MIT"
+  },
+  {
+    "id": "gpt",
+    "maker": "openai",
+    "model": "GPT（モデル名の記載なし）",
+    "template": "common",
+    "repo": "winrisef/gpt-generated-image-collection",
+    "files": "^images/GPT/batches/batch-\\d+/\\d+\\.png$",
+    "license": "MIT"
+  },
+  {
+    "id": "nano-banana-pro",
+    "maker": "google",
+    "model": "Nano Banana Pro",
+    "template": "google",
+    "repo": "ash12321/nano-banana-pro-generated-1k",
+    "files": "^image_\\d+\\.png$",
+    "license": "MIT",
+    "fixed": true
+  },
+  {
+    "id": "gpt-image-2",
+    "maker": "openai",
+    "model": "GPT Image 2",
+    "template": "common",
+    "repo": "Goku-OpenLab/gpt-image-2-prompts-datasets",
+    "files": "^gpt-image-2/images/\\d+/GI2_\\d+_\\d+\\.jpg$",
+    "license": "CC BY 4.0",
+    "fixed": true
+  }
+]

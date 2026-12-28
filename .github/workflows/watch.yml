@@ -1,0 +1,108 @@
+name: watch
+
+# 週に 1 回、公開されているデータ集の新しい画像で、手がかりが今も見つかるかを点検する（tools/watch.ts）。
+# 型か発行元のリストが変わったら PR、測った割合だけなら main に直接、直せないことは issue にする。
+#
+# check は、外から取ってきた画像を開くので、書き込みの権限を渡さない。結果は数と型だけで渡す。
+# verify は、結果を書き込んだ後の中身で試験をする。ほかのパッケージのコードが動くので、これにも書き込みの権限を渡さない。
+# apply は、結果の形を確かめ、文を自分で書いてから書き込む（tools/apply.ts）。このリポジトリのコードと Bun だけを動かす。
+# 部品は GitHub が作ったものだけを使う。キャッシュは、check から apply に細工を渡せてしまうので使わない。
+#
+# PR を作るには、リポジトリの Settings → Actions → General の「Allow GitHub Actions to create and approve pull requests」が要る。
+# この workflow が作る PR では test.yml が動かない。同じ試験を verify で済ませている。
+
+on:
+  schedule:
+    - cron: '17 19 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: watch
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --global bun@1.5.0
+      - run: bun tools/watch.ts "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: out
+          path: ${{ runner.temp }}/out
+          retention-days: 14
+
+  verify:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BUN_CHROME_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --global bun@1.5.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: out
+          path: ${{ runner.temp }}/out
+      - run: bun install --frozen-lockfile
+      - run: bun tools/apply.ts "$RUNNER_TEMP/out"
+      - run: bun run typecheck
+      - run: bun run test
+
+  apply:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --global bun@1.5.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: out
+          path: ${{ runner.temp }}/out
+      - run: bun tools/apply.ts "$RUNNER_TEMP/out"
+      - run: bash tools/submit.sh "$RUNNER_TEMP/out"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+  failed:
+    needs: [check, verify, apply]
+    if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: 毎週の点検が途中で止まりました
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          open=$(gh issue list --state open --limit 200 --json title --jq '.[].title')
+          if ! grep -Fxq "$TITLE" <<<"$open"; then
+            gh issue create --title "$TITLE" --body "型も表も変えていません。時間切れか、試験に落ちたかを、記録で確かめてください: $RUN_URL"
+          fi
