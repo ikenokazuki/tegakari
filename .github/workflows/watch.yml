@@ -3,7 +3,7 @@ name: watch
 # 週に 1 回、公開されているデータ集の新しい画像で、手がかりが今も見つかるかを点検する（tools/watch.ts）。
 # 型か発行元のリストが変わったら PR、測った割合だけなら main に直接、直せないことは issue にする。
 #
-# check は、外から取ってきた画像を開くので、書き込みの権限を渡さない。結果は数と型だけで渡す。
+# check は、外から取ってきた画像を開き、表を読む部品（hyparquet）も使うので、書き込みの権限を渡さない。結果は数と型だけで渡す。
 # verify は、結果を書き込んだ後の中身で試験をする。ほかのパッケージのコードが動くので、これにも書き込みの権限を渡さない。
 # apply は、結果の形を確かめ、文を自分で書いてから書き込む（tools/apply.ts）。このリポジトリのコードと Bun だけを動かす。
 # 部品は GitHub が作ったものだけを使う。キャッシュは、check から apply に細工を渡せてしまうので使わない。
@@ -34,6 +34,7 @@ jobs:
         with:
           node-version: 22
       - run: npm install --global bun@1.5.0
+      - run: bun install --frozen-lockfile --ignore-scripts
       - run: bun tools/watch.ts "$RUNNER_TEMP/out"
       - uses: actions/upload-artifact@v4
         with:

@@ -52,11 +52,11 @@ export function green({ data, width, height }: Pixels, { x, y, width: w, height:
 }
 
 /**
- * 緑と、周り 5×5 の平均との差。絵柄やざらつきの強い所ほど模様が埋もれるので、周りのばらつき（分散）で割って軽くする。
- * 画像の外は端の画素を繰り返し、足りない分は 0
+ * 画素と、周り 5×5 の平均との差。絵柄やざらつきの強い所ほど模様が埋もれるので、周りのばらつき（分散）で割って軽くする。
+ * 画像の外は端の画素を繰り返す。結果は toWidth×toHeight で返し、足りない分は 0
  */
-function residual({ data, width, height }: Plane): Float64Array {
-  const out = new Float64Array(N * N), rows = new Float64Array(width * height), squares = new Float64Array(width * height)
+export function residual({ data, width, height }: Plane, toWidth: number, toHeight: number): Float64Array {
+  const out = new Float64Array(toWidth * toHeight), rows = new Float64Array(width * height), squares = new Float64Array(width * height)
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) for (let d = -2; d <= 2; d++) {
     const v = data[y * width + Math.min(width - 1, Math.max(0, x + d))]!
     rows[y * width + x]! += v
@@ -69,7 +69,7 @@ function residual({ data, width, height }: Plane): Float64Array {
       sum += rows[i]!
       square += squares[i]!
     }
-    out[y * N + x] = (data[y * width + x]! - sum / 25) / (square / 25 - (sum / 25) ** 2 + 4)
+    out[y * toWidth + x] = (data[y * width + x]! - sum / 25) / (square / 25 - (sum / 25) ** 2 + 4)
   }
   return out
 }
@@ -79,7 +79,7 @@ export const readSpectrum = (p: Pixels): Float32Array => spectrumOf(green(p))
 
 export function spectrumOf(p: Plane): Float32Array {
   if (p.width > N || p.height > N) throw new RangeError(`image must be at most ${N}x${N}`)
-  const input = residual(p)
+  const input = residual(p, N, N)
   const reach = RADIUS + 5, stride = reach + 1 // 周り 11×11 を見る分だけ広く求める
   const re = new Float64Array(N * stride), im = new Float64Array(N * stride)
   const a = new Float64Array(N), b = new Float64Array(N)

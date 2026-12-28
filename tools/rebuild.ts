@@ -43,13 +43,13 @@ export interface Check {
   /** 型を作るのに使っていない新しい画像で、見つかった割合 */
   held: number
 }
-/** 作り直した型を使えない理由。空なら合格 */
-export function reject({ human, others, kept, held }: Check): string[] {
+/** 作り直した型を使えない理由。空なら合格。least は、新しい画像で見つかる割合の下限 */
+export function reject({ human, others, kept, held }: Check, least = .9): string[] {
   return [
     ...human ? [`人の絵 ${human} 枚で「あり」になる`] : [],
     // データ集には、ラベルを間違えた画像が数 % ある
     ...others > .1 ? [`ほかの会社の画像の ${(others * 100).toFixed(0)}% を、この会社のものとする`] : [],
     ...kept.filter(([before, after]) => after < before).map(([before, after]) => `これまでの画像で見つかる数が ${before} 枚から ${after} 枚に減る`),
-    ...held < .9 ? [`新しい画像で見つかるのが ${(held * 100).toFixed(0)}% にとどまる`] : [],
+    ...held < least ? [`新しい画像で見つかるのが ${(held * 100).toFixed(0)}% にとどまる`] : [],
   ]
 }

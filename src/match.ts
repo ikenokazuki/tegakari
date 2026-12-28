@@ -3,6 +3,7 @@ import { findFrames } from './frames.js'
 import { green, matchPattern, PATTERN_LENGTH, PATTERN_SIZE, type Plane, spectrumOf } from './pattern.js'
 import { type Rect, resample } from './resize.js'
 import { loadTemplates, type Template, TEMPLATES } from './templates.js'
+import type { Tile } from './tile.js'
 
 /**
  * found は、score が threshold 以上のときに true。cropped は、切り抜かれた画像とみて照合したときに true。
@@ -16,8 +17,8 @@ export const TRIMMED_THRESHOLD = 7 // 縦と横の両方で位置を変えるの
 export const SMALL_THRESHOLD = 9 // 元の絵の半分より小さな切り抜き。人の絵の切り抜き 580 枚で、偶然の一致は 7.8 点まであった
 const X_LONG_SIDES = [1200, 2048] // X は、長い辺をこのどちらかに縮めて配る
 
-/** 型と、その中身。data には、list の順に PATTERN_LENGTH 個ずつ並べる */
-export interface TemplateSet { list: readonly Template[]; data: Int8Array }
+/** 型と、その中身。data には、list の順に PATTERN_LENGTH 個ずつ並べる。tiles は、升目の癖の型。なければ組み込みの型を使う */
+export interface TemplateSet { list: readonly Template[]; data: Int8Array; tiles?: readonly Tile[] }
 
 const spectrumAt = (p: Plane, width: number, height: number) => spectrumOf({ data: resample(p.data, 1, p.width, p.height, width, height), width, height })
 /** 絵の全体を、照合に使う大きさに引き伸ばして波を読む。型を作るときも、これを使う */

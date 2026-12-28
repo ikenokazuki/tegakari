@@ -3,8 +3,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { $ } from 'bun'
 import lists from '../data/trust.js'
-import { loadTemplates, PATTERN_LENGTH, type Pixels, TEMPLATES, wholeSpectrum } from '../src/index'
+import { loadTemplates, PATTERN_LENGTH, type Pixels, TEMPLATES, TILES, wholeSpectrum } from '../src/index'
 import { decode } from '../src/decode'
+import { TILE_LENGTH } from '../src/tile'
 import { apply } from '../tools/apply'
 import { loader } from '../tools/fetch'
 import { latestTemplate, rebuild, reject } from '../tools/rebuild'
@@ -110,6 +111,14 @@ test('1 つのデータ集で失敗しても、前の結果を残して、ほか
   expect(r).toMatchObject({ report: [before('o'), { id: 'g', date: '2027-01-10' }], notices: [{ kind: 'failed', id: 'o' }], changes: [], set: null })
 })
 
+test('型を作り直すとき、読めないデータ集は飛ばして、読めるもので確かめる。1 つも読めなければ、作り直さない', async () => {
+  const quiet = spyOn(console, 'error').mockImplementation(() => {}), gone: Source = { ...openai, id: 'p', repo: 'a/p' }
+  const run = (sources: Source[]) => watch({ get: hub({ 'a/g': n => picture(n, X), 'a/o': n => picture(n, Y) }).get, now, set, sources, previous: [before('g', { newest: '150.png' }), before('o'), before('p')], ...small, wait: 0 })
+  expect(await run([google, gone, openai])).toMatchObject({ notices: [], changes: [{ id: 'g', check: { others: 0 } }] })
+  expect(await run([google, gone])).toMatchObject({ notices: [{ kind: 'failed', id: 'g' }], changes: [], set: null })
+  quiet.mockRestore()
+})
+
 test('途中で切れた通信はやり直し、壊れた画像とおかしな名前は飛ばす', async () => {
   const { get, asked } = hub({ 'a/g': n => n === 1 ? new Uint8Array(9) : signed[n % 2]! })
   let cut = 0
@@ -160,6 +169,9 @@ const check = { human: 0, others: .05, kept: [[40, 40]] as [number, number][], h
 const added = { maker: 'google', name: 'google-2027-01', sizes: [[512, 512]] } as const
 /** Google の型だけを変えた組と、Google の型を 1 つ足した組 */
 const changed = { list: set.list, data: set.data.map((v, i) => i < PATTERN_LENGTH ? -v : v) }, longer = { list: [...set.list, added], data: Int8Array.from({ length: set.data.length + PATTERN_LENGTH }, (_, i) => set.data[i] ?? 1) }
+/** 升目の癖の型を 1 つ足した組 */
+const tile = { maker: 'xai', name: 'grok-2027-01', sizes: [[512, 512]], threshold: 3.5, weights: Array.from({ length: TILE_LENGTH }, (_, i) => i / 100) } as const
+const habit = { set: { ...set, tiles: [...TILES, tile] }, changes: [{ id: 'grok', before: 0, added: true, check: { human: 0, others: 0, kept: [], held: .5 } }] }
 const change = { id: 'gemini-3', before: .3, added: false, check }, write = (r: Result, trust: Trust | null | 'failed' = null) => apply(r, { root: dir, trust, now })
 
 test('結果を書き込む。版を上げるのは、型が変わったときだけ', async () => {
@@ -178,17 +190,27 @@ test('結果を書き込む。版を上げるのは、型が変わったとき�
 
   await write({ ...plain, set: longer, changes: [{ ...change, added: true }] })
   expect((await import(`${dir}/data/makers.js`)).default).toEqual([...set.list, added])
+
+  await write({ ...plain, ...habit })
+  expect((await import(`${dir}/data/tiles.js`)).default).toEqual([...TILES, tile])
 })
 
 test('issue と取り込みの依頼の文は、数だけを受け取って、こちらで書く', async () => {
   const { issues, pr } = await write({ ...plain, set: longer, changes: [{ ...change, added: true }], notices: [
     { kind: 'stale', id: 'gpt' }, { kind: 'drop', id: 'gpt', what: 'line', before: .5, after: .1 }, { kind: 'failed', id: 'gemini-3' },
     { kind: 'rebuild', id: 'gemini-3', pattern: .4, images: 30, tried: [] }, { kind: 'rebuild', id: 'gpt', pattern: .4, images: 240, tried: [check, { ...check, human: 2, held: .5 }] },
+    { kind: 'rebuild', id: 'grok', pattern: 0, images: 90, tried: [{ human: 0, others: 0, kept: [], held: .1 }] },
   ] }, 'failed')
-  expect(issues.map(i => i.title)).toEqual(['新しい画像が 60 日以上増えていません: gpt', '線の検査で見つかる割合が落ちました: gpt', '点検できませんでした: gemini-3', '模様の型を作り直せませんでした: gemini-3', '模様の型を作り直せませんでした: gpt', 'C2PA の発行元のリストを取り直せませんでした'])
+  expect(issues.map(i => i.title)).toEqual(['新しい画像が 60 日以上増えていません: gpt', '線の検査で見つかる割合が落ちました: gpt', '点検できませんでした: gemini-3', '模様の型を作り直せませんでした: gemini-3', '模様の型を作り直せませんでした: gpt', '16 画素ごとの癖の型を作り直せませんでした: grok', 'C2PA の発行元のリストを取り直せませんでした'])
   expect(issues[1]!.body).toContain('50% から 10%')
   expect(issues[3]!.body).toContain('30 枚')
   expect(issues[4]!.body).toContain('人の絵 2 枚')
+  expect(issues[5]!.body).toContain('新しい画像だけの型: 新しい画像で見つかるのが 10%')
+  expect(issues[3]!.body).toContain('大きさがばらばら')
+  expect(issues[5]!.body).toContain('16 画素ごとの癖')
+  const { pr: grok } = await write({ ...plain, ...habit })
+  expect(grok).toContain('癖の見つからないモデルの新しい画像で見つかる割合: 今の型で 0%、足した型で 50%')
+  expect(grok).not.toMatch(/使っていない \d+ 枚/)
   for (const text of ['Gemini', '30%', '96%', '型を 1 つ足した', '5%', '40 枚から 40 枚']) expect(pr).toContain(text)
 })
 
@@ -201,6 +223,7 @@ test('おかしな結果は書き込まない', async () => {
   await bad(row({ date: '9999-01-01' }), 'report')
   await bad(row({ note: '@someone' }), 'report')
   for (const over of [{ pattern: 'x' }, { pattern: NaN }, { images: -1 }, { flat: 41 }, { more: 0 }]) await bad(row({ rates: { ...rates, ...over } }), 'rates')
+  await bad({ report: [] }, 'report')
   await bad({ notices: [{ kind: 'stale', id: 'gpt', body: '@someone' }] }, 'notice')
   await bad({ notices: [{ kind: 'other', id: 'gpt' }] }, 'notice')
   await bad({ notices: [{ kind: 'stale', id: '@someone' }] }, 'notice')
@@ -216,6 +239,11 @@ test('おかしな結果は書き込まない', async () => {
   await bad({ ...ok, set: { ...changed, data: set.data.map(v => -v) } }, 'templates') // ほかの型まで変わっている
   await bad({ ...ok, set: { ...changed, list: set.list.map(t => ({ ...t, name: "'; alert(1)" })) } }, 'templates')
   await bad({ ...ok, set: longer }, 'templates') // 足したと言っていない
+  await bad({ ...ok, set: { ...changed, tiles: [...TILES, tile] } }, 'tiles')
+  await bad({ ...habit, set: { ...habit.set, data: changed.data } }, 'templates') // 癖を足しただけなのに、模様の型も変わっている
+  await bad({ ...habit, set: { ...habit.set, tiles: [...TILES.slice(1), tile, tile] } }, 'tiles')
+  await bad({ ...habit, changes: [{ ...habit.changes[0], check: { ...habit.changes[0]!.check, held: .2 } }] }, 'changes')
+  for (const over of [{ name: 'a' }, { maker: 'google' }, { threshold: 0 }, { sizes: [[1, -1]] }, { sizes: [[9000, 9000]] }, { sizes: [[40, 40]] }, { weights: [1] }, { weights: tile.weights.map(() => NaN) }, { note: '@someone' }]) await bad({ ...habit, set: { ...habit.set, tiles: [...TILES, { ...tile, ...over }] } }, 'tiles')
   for (const over of [{ name: 'a b' }, { name: 'common-2027-01' }, { maker: 'openai' }, { sizes: [[1, -1]] }]) await bad({ changes: [{ ...change, added: true }], set: { ...longer, list: [...set.list, { ...added, ...over }] } }, 'templates')
 })
 

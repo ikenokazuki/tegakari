@@ -3,6 +3,7 @@ import { checkFill, CORE_THRESHOLD, FILL_THRESHOLD, type FillResult, FLAT_THRESH
 import { checkLines, LINE_THRESHOLD, type LineResult } from './lines.js'
 import { findPattern, type PatternHit, type TemplateSet } from './match.js'
 import { type Rect, resize } from './resize.js'
+import { findTile, type TileHit } from './tile.js'
 import { readName, readTraces, type Trace } from './traces.js'
 import { readWatermark, type Watermark } from './watermark.js'
 
@@ -10,7 +11,7 @@ import { readWatermark, type Watermark } from './watermark.js'
 export type Verdict = 'evidence' | 'strong' | 'check' | 'none' | 'unknown'
 /** 見つかった手がかり。kind は増えたり減ったりするので、知らない値でも strength と text で扱えるようにしておく */
 export interface Clue {
-  kind: 'record' | 'name' | 'signature' | 'watermark' | 'pattern' | 'fill' | 'line' | 'palette'
+  kind: 'record' | 'name' | 'signature' | 'watermark' | 'pattern' | 'tile' | 'fill' | 'line' | 'palette'
   strength: 'evidence' | 'strong' | 'check'
   text: string
   /** 画像の一部だけで見つかったときの、その範囲。塗りと線の場所は、fill.map と line.map にある */
@@ -27,7 +28,7 @@ export interface Options {
   original?: { width: number; height: number }
   /** tegakari/c2pa で確かめた署名 */
   signature?: Pick<Signature, 'state' | 'ai'> | null
-  /** 模様の照合に、組み込みの型の代わりに使う型 */
+  /** 模様と升目の癖の照合に、組み込みの型の代わりに使う型 */
   templates?: TemplateSet
 }
 export interface Report {
@@ -38,12 +39,14 @@ export interface Report {
   fill: FillResult
   line: LineResult | null
   pattern: PatternHit
+  /** 升目の癖。縦横比の合う型がないか、pattern が見つかっていれば null */
+  tile: TileHit | null
 }
 /** known は、平らな絵だと分かっているか */
 export type Found = Omit<Report, 'verdict' | 'clues'> & Pick<Options, 'signature'> & { known: boolean }
 
 const MAX_SIDE = 2048 // 塗りと線の境目は、長い辺をここまでに縮めて決めた
-const MAKERS = { google: 'Google の生成 AI', openai: 'OpenAI の生成 AI' }
+const MAKERS = { google: 'Google の生成 AI', openai: 'OpenAI の生成 AI', xai: 'xAI の Grok' }
 /** 署名を確かめられた範囲。ここにない状態の署名は、画像と合わないか読めないので、手がかりにしない（記録にある表示は、record で拾う） */
 const SIGNED: Partial<Record<Signature['state'], string>> = {
   trusted: '発行元も確かめました', interim: '発行元は、更新の止まった古いリストで確かめました',
@@ -52,7 +55,7 @@ const SIGNED: Partial<Record<Signature['state'], string>> = {
 const percent = (v: number) => `${(v * 100).toFixed(1)}%`
 
 /** 調べた結果を手がかりに直す。手がかりを足すときと外すときは、ここだけを直す */
-export function judge({ traces, signature, watermark, pattern, fill, line, known }: Found, paletteThreshold = 0): Pick<Report, 'verdict' | 'clues'> {
+export function judge({ traces, signature, watermark, pattern, tile, fill, line, known }: Found, paletteThreshold = 0): Pick<Report, 'verdict' | 'clues'> {
   const clues: Clue[] = [], add = (kind: Clue['kind'], strength: Clue['strength'], text: string, where: Rect | null = null) => clues.push({ kind, strength, text, where })
   const records = traces.filter(t => t.ai && t.kind !== 'name'), name = traces.find(t => t.kind === 'name')
   if (records.length) add('record', 'evidence', `画像の記録に AI の表示があります: ${records.map(t => t.text).join(' / ')}`)
@@ -60,6 +63,7 @@ export function judge({ traces, signature, watermark, pattern, fill, line, known
   if (signed) add('signature', 'evidence', `署名つきの記録に AI の表示があります（${signed}）`)
   if (watermark && watermark !== 'skipped') add('watermark', 'evidence', `${watermark.name} の公開の透かしと ${percent(watermark.match)} 一致します`)
   if (pattern.found) add('pattern', 'strong', `${MAKERS[pattern.maker]} の画像に共通する模様があります（${pattern.score.toFixed(1)} 点、境目 ${pattern.threshold} 点）`, pattern.frame)
+  if (tile?.found) add('tile', 'check', `${MAKERS[tile.maker]} の画像に多い、16 画素ごとの細かいくり返しがあります（${tile.score.toFixed(1)} 点、境目 ${tile.threshold} 点）`)
   if (name) add('name', 'strong', `ファイル名が、${name.text} の付ける名前の形です`)
 
   // 塗りと線は、平らな絵でだけ意味を持つ
@@ -80,13 +84,14 @@ export async function inspect(bytes: Uint8Array, pixels: Pixels, { name = '', fl
   const { width, height, data } = pixels
   if (data.length !== width * height * 4 || !data.length) throw new RangeError(`pixels must hold ${width}x${height} RGBA values`)
   const k = MAX_SIDE / Math.max(width, height), small = k < 1 ? resize(pixels, Math.max(1, Math.round(width * k)), Math.max(1, Math.round(height * k))) : pixels
-  const file = readName(name)
+  const file = readName(name), pattern = await findPattern(small, original, templates)
   const found = {
     traces: [...readTraces(bytes), ...file ? [file] : []],
     watermark: original.width === width && original.height === height ? readWatermark(pixels) : 'skipped' as const,
     fill: checkFill(small, palette?.colors),
     line: checkLines(small),
-    pattern: await findPattern(small, original, templates),
+    pattern,
+    tile: pattern.found ? null : findTile(small, templates?.tiles),
   }
   return { ...judge({ ...found, signature, known: flat }, palette?.threshold), ...found }
 }

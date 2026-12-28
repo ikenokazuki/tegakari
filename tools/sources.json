@@ -36,5 +36,16 @@
     "files": "^gpt-image-2/images/\\d+/GI2_\\d+_\\d+\\.jpg$",
     "license": "CC BY 4.0",
     "fixed": true
+  },
+  {
+    "id": "grok",
+    "maker": "xai",
+    "model": "Grok（データ集にある全モデル）",
+    "template": "grok",
+    "repo": "Rapidata/text-to-image-human-feedback-benchmark",
+    "files": "^data/train-\\d+\\.parquet$",
+    "models": "grok",
+    "least": 0.3,
+    "license": "CC BY 4.0"
   }
 ]

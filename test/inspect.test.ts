@@ -58,7 +58,7 @@ test('長さの合わない画素は例外', () => expect(look({ data: new Uint8
 const fill = (ratio: number | null, core = .3): FillResult => ({ whole: ratio === null ? null : { ratio, pairs: 99 }, palette: null, flat: 1, core, cols: 0, rows: 0, map: none })
 const line = (jitter: number): LineResult => ({ jitter, cells: 99, cols: 0, rows: 0, map: none })
 const pattern: PatternHit = { maker: 'google', score: 0, threshold: 5, cropped: false, frame: null, found: false }
-const base: Found = { traces: [], signature: null, watermark: null, fill: fill(1), line: line(0), pattern, known: true }
+const base: Found = { traces: [], signature: null, watermark: null, fill: fill(1), line: line(0), pattern, tile: null, known: true }
 const label = { kind: 'ai-label', ai: true, text: 'x' } as const
 test.each<[string, Partial<Found>, string, string[]]>([
   ['何もない', {}, 'none', []],
@@ -81,6 +81,8 @@ test.each<[string, Partial<Found>, string, string[]]>([
   ['平らでない絵の塗りと線は使わない', { known: false, line: line(9), fill: { ...fill(.5, .01), flat: .2 } }, 'unknown', []],
   ['模様', { pattern: { ...pattern, score: 9, found: true } }, 'strong', ['pattern']],
   ['ほかを測れなくても模様', { fill: fill(null, 0), line: null, pattern: { ...pattern, score: 9, found: true } }, 'strong', ['pattern']],
+  ['16 画素ごとの癖', { tile: { maker: 'xai', score: 5, threshold: 4, found: true } }, 'check', ['tile']],
+  ['16 画素ごとの癖が弱い', { tile: { maker: 'xai', score: 3, threshold: 4, found: false } }, 'none', []],
   ['線だけ測れた', { fill: fill(null, 0) }, 'none', []],
   ['どれも測れない', { fill: fill(null, 0), line: null }, 'unknown', []],
 ])('振り分け: %s', (_, part, verdict, kinds) => {

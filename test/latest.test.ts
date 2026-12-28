@@ -2,13 +2,13 @@ import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { decode } from '../src/decode'
-import { inspect, latestTemplates, loadTemplates, PATTERN_LENGTH, TEMPLATES, type TemplateSet } from '../src/index'
+import { inspect, latestTemplates, loadTemplates, PATTERN_LENGTH, TEMPLATES, type TemplateSet, type Tile, TILES } from '../src/index'
 import { packLatest } from '../tools/templates'
 import { bytes, fixtures } from './images'
 
-const builtIn: TemplateSet = { list: TEMPLATES, data: await loadTemplates() }
+const builtIn: TemplateSet = { list: TEMPLATES, data: await loadTemplates(), tiles: TILES }
 /** 型を 1 つに減らしたもの。中身も内蔵の型とは違う */
-const google: TemplateSet = { list: TEMPLATES.slice(0, 1), data: builtIn.data.slice(0, PATTERN_LENGTH) }
+const google: TemplateSet = { list: TEMPLATES.slice(0, 1), data: builtIn.data.slice(0, PATTERN_LENGTH), tiles: TILES.slice(0, 1) }
 
 let dir: string, server: Bun.Server<undefined>, url: string, asked: string[] = [], count = 0
 let answer: (path: string) => Response | Promise<Response> = path => new Response(Bun.file(`${dir}/${path}`))
@@ -41,8 +41,22 @@ test('期限を過ぎたら確かめ直し、変わっていれば替える。�
   await packLatest(google, dir)
   expect(await latestTemplates({ url, maxAge: 0 })).toEqual(google)
 })
+test('升目の癖だけが変わったときも替える。一覧に癖の型がなければ、内蔵のものを使う', async () => {
+  const tiles = TILES.map(t => ({ ...t, threshold: 9 }))
+  await packLatest({ ...builtIn, tiles }, dir)
+  expect((await latestTemplates({ url, maxAge: 0 })).tiles).toEqual(tiles)
+  expect(asked).toEqual(['templates.json'])
+  await packLatest({ list: builtIn.list, data: builtIn.data }, dir)
+  expect(await latestTemplates({ url, maxAge: 0 })).toEqual(builtIn)
+})
 
-const manifest = async () => await Bun.file(`${dir}/templates.json`).json() as { list: { maker: string; name: string; sizes: number[][] }[]; sha256: string }
+test('4K の画像の大きさが型に入っても、受け取る', async () => {
+  const list = TEMPLATES.map((t, i) => i ? t : { ...t, sizes: [...t.sizes, [5504, 3072] as const] })
+  await packLatest({ ...builtIn, list }, dir)
+  expect((await latestTemplates({ url, maxAge: 0 })).list).toEqual(list)
+})
+
+const manifest = async () => await Bun.file(`${dir}/templates.json`).json() as { list: { maker: string; name: string; sizes: number[][] }[]; sha256: string; tiles: { -readonly [K in keyof Tile]: unknown }[] }
 const json = (change: (m: Awaited<ReturnType<typeof manifest>>) => unknown) => async (path: string) => {
   if (path !== 'templates.json') return normal(path)
   const m = await manifest()
@@ -61,6 +75,13 @@ test.each<[string, typeof answer]>([
   ['型の数が合わない', json(m => { m.list.push(m.list[0]!) })],
   ['型がない', json(m => { m.list = [] })],
   ['ほかの場所を指す', json(m => { m.sha256 = '../x' })],
+  ['癖の型が知らない会社', json(m => { m.tiles[0]!.maker = 'someone' })],
+  ['癖の型の重みが足りない', json(m => { m.tiles[0]!.weights = [1, 2] })],
+  ['癖の型の重みが数ではない', json(m => { m.tiles[0]!.weights = TILES[0]!.weights.map(() => null) })],
+  ['癖の型の境目が 0', json(m => { m.tiles[0]!.threshold = 0 })],
+  ['癖の型の大きさが、とても大きい', json(m => { m.tiles[0]!.sizes = [[90000, 90000]] })],
+  ['癖の型の大きさが、小さすぎる', json(m => { m.tiles[0]!.sizes = [[40, 40]] })],
+  ['癖の型の境目が文字', json(m => { m.tiles[0]!.threshold = '5' })],
   ['ハッシュが違う', json(m => { m.sha256 = 'a'.repeat(64) })],
   ['中身が途中で切れた', body(b => b.subarray(0, 5000))],
   ['中身が 1 か所違う', body(b => { const raw = Bun.gunzipSync(b); raw[9]! ^= 1; return Bun.gzipSync(raw) })],

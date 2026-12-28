@@ -11,6 +11,10 @@ npm のパッケージには入れていません。
 | `openai/1008x1792.jpg` | [Goku-OpenLab/gpt-image-2-prompts-datasets](https://huggingface.co/datasets/Goku-OpenLab/gpt-image-2-prompts-datasets) の `GI2_19879` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | JPEG にした |
 | `c2pa/google.png` | [ash12321/nano-banana-pro-generated-1k](https://huggingface.co/datasets/ash12321/nano-banana-pro-generated-1k) の `image_0144.png` | MIT | なし。Google の署名がそのまま入っている |
 
+## 表
+
+- `pairs.parquet`: 表から画像を取り出す部品（`tools/parquet.ts`）の試験のために、プログラムで作ったもの。画像の代わりに短い文字を入れてある。
+
 ## C2PA の署名の見本
 
 - `c2pa/test-cert.jpg`: [contentauth/c2pa-rs](https://github.com/contentauth/c2pa-rs) の `sdk/tests/fixtures/C.jpg`。MIT か Apache License 2.0。変えていない。

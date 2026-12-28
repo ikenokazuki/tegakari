@@ -18,10 +18,10 @@ function weights(from: number, to: number): { start: number; w: Float32Array }[]
     return { start, w: w.map(v => v / sum) }
   })
 }
-/** Lanczos3 の拡大と縮小。channels は 1 画素あたりの値の数。横、縦の順にかけ、最後だけ 8 ビットに丸める */
-export function resample(data: ArrayLike<number>, channels: 1 | 4, width: number, height: number, toWidth: number, toHeight: number): Uint8ClampedArray {
-  if (width === toWidth && height === toHeight) return Uint8ClampedArray.from(data)
-  const line = toWidth * channels, middle = new Float32Array(line * height), out = new Uint8ClampedArray(line * toHeight)
+/** Lanczos3 の拡大と縮小。channels は 1 画素あたりの値の数。横、縦の順にかけ、最後だけ out の型（渡さなければ 8 ビット）に丸める */
+export function resample<T extends Uint8ClampedArray | Float32Array = Uint8ClampedArray>(data: ArrayLike<number>, channels: 1 | 4, width: number, height: number, toWidth: number, toHeight: number, out = new Uint8ClampedArray(toWidth * toHeight * channels) as T): T {
+  if (width === toWidth && height === toHeight) { out.set(data); return out }
+  const line = toWidth * channels, middle = new Float32Array(line * height)
   const across = weights(width, toWidth), down = weights(height, toHeight)
   for (let y = 0; y < height; y++) for (let x = 0; x < toWidth; x++) {
     const { start, w } = across[x]!

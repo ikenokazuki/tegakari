@@ -51,6 +51,7 @@ function details({ report: r, signature: s }: Extract<Answer, { report: unknown 
     ['C2PA の署名', s ? [SIGNATURES[s.state], s.issuer && `発行元の名乗り: ${s.issuer}`, s.time && `署名した日: ${s.time.slice(0, 10)}`].filter(Boolean).join('\n') : 'なし'],
     ['公開の透かし', r.watermark === 'skipped' ? '対象外（長い辺が 2,048 画素を超える画像）' : r.watermark ? `${r.watermark.name}（一致 ${percent(r.watermark.match)}）` : 'なし'],
     ['生成 AI に共通する模様', `${p.found ? { google: 'Google', openai: 'OpenAI' }[p.maker] : 'なし'}（${p.score.toFixed(1)} 点。${p.threshold} 点を超えると「あり」）`],
+    ['Grok に多い 16 画素ごとの癖', r.tile ? `${r.tile.found ? 'あり' : 'なし'}（${r.tile.score.toFixed(1)} 点。${r.tile.threshold} 点を超えると「あり」）` : p.found ? '調べていない' : '対象外（縦横比が合わない）'],
     ['塗りの一致率', r.fill.whole ? `${percent(r.fill.whole.ratio)}（${percent(FILL_THRESHOLD)} を下回ると、ばらつきが多い）` : '調べられる面が少ない'],
     ['線の濃さのぶれ', r.line ? `${r.line.jitter.toFixed(1)}（${LINE_THRESHOLD} を超えると、ぶれが多い）` : '調べられる線が少ない'],
     ['平らな面の割合', percent(r.fill.flat)],

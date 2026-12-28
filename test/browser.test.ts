@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { createReader } from '../src/c2pa'
 import { decode } from '../src/decode'
-import { inspect, latestTemplates, loadTemplates, TEMPLATES } from '../src/index'
+import { inspect, latestTemplates, loadTemplates, TEMPLATES, TILES } from '../src/index'
 import { buildSite } from '../tools/site'
 import { bytes, fixtures, toPng, withText } from './images'
 import { drawing, wobbly } from './paint'
@@ -67,7 +67,7 @@ test('ブラウザでも Bun と同じ判定になり、画像を外へ送らな
 })
 test('試用ページと一緒に、最新の型も配る', async () => {
   const errors: unknown[] = []
-  expect(await latestTemplates({ url: `${server.url}data/v1/templates.json`, onError: e => errors.push(e) })).toEqual({ list: TEMPLATES, data: await loadTemplates() })
+  expect(await latestTemplates({ url: `${server.url}data/v1/templates.json`, onError: e => errors.push(e) })).toEqual({ list: TEMPLATES, data: await loadTemplates(), tiles: TILES })
   expect(errors).toEqual([])
 })
 test('読めない画像では理由を出し、次の画像はまた調べられる', async () => {

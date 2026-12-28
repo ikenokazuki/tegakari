@@ -2,7 +2,7 @@
 
 画像に、生成 AI で作られた手がかりがないかを調べる TypeScript のライブラリとコマンドです。学習モデルを使わず、画像をどこにも送りません。Bun、Node、ブラウザで動きます。
 
-*Looks for clues that an image was made with generative AI: metadata, C2PA signatures, open watermarks, faint patterns shared by images from Google and OpenAI, uneven flat colors, and uneven line darkness. No model, and images never leave your machine. It returns reasons and locations, not a verdict of proof. Messages are in Japanese; `clue.kind` and `clue.strength` are stable identifiers.*
+*Looks for clues that an image was made with generative AI: metadata, C2PA signatures, open watermarks, faint patterns shared by images from Google and OpenAI, a 16-pixel repeating habit found in many Grok images, uneven flat colors, and uneven line darkness. No model, and images never leave your machine. It returns reasons and locations, not a verdict of proof. Messages are in Japanese; `clue.kind` and `clue.strength` are stable identifiers.*
 
 **断定には使えません。** どこを見るべきかを示すためのもので、AI で作ったかどうかは人が決めてください。人の作品も疑うことがあり、手がかりがないことは、AI を使っていない証明になりません。
 
@@ -59,11 +59,11 @@ import { inspect, latestTemplates } from 'tegakari'
 const report = await inspect(bytes, pixels, { original, templates: await latestTemplates() })
 ```
 
-- 画像のたびに呼んでかまいません。確かめに行くのは 1 日 1 回で、型が変わっていなければ 1 KB ほど、変わっていれば 1.6 MB ほどを受け取ります。
+- 画像のたびに呼んでかまいません。確かめに行くのは 1 日 1 回で、型が変わっていなければ 5 KB ほど、変わっていれば 1.6 MB ほどを受け取ります。
 - 受け取るだけで、画像も使い方も送りません。この関数を呼ばなければ、通信はしません。
 - 取ってこられないか、中身が壊れていれば、直前の型か内蔵の型で続け、1 時間後にまた確かめます。例外は投げません。失敗を知りたいときは `onError` を渡します。
 - 通信先は GitHub Pages です。社内のサーバーに写しを置くなら、`url` に `templates.json` の場所を渡します。`.bin` のファイルも同じ場所に置きます。
-- 替わるのは模様の型だけです。C2PA の発行元のリスト、境目、調べ方が変わったときは、`tegakari` の更新が要ります。
+- 替わるのは、模様の型と、Grok の升目の癖の型だけです。C2PA の発行元のリスト、境目、調べ方が変わったときは、`tegakari` の更新が要ります。
 - 型が替わると、同じ画像でも結果が変わることがあります。結果を固定したいときは使わないでください。
 
 ### 平らな塗りの絵だと分かっているとき
@@ -80,6 +80,7 @@ const report = await inspect(bytes, pixels, { original, templates: await latestT
 | `signature` | C2PA の署名つきの記録にある、AI の表示 | 証拠 |
 | `watermark` | Stable Diffusion、FLUX.2 の公開の透かし | 証拠 |
 | `pattern` | Google と OpenAI の画像の全体に入っている、かすかな共通の模様 | 強い疑い |
+| `tile` | Grok の画像に多い、16 画素ごとの細かいくり返し | 要確認 |
 | `name` | 生成 AI のサービスが付けるファイル名の形 | 強い疑い |
 | `fill` | 同じ色に見える面の、細かい色のばらつき | 要確認（`flat` なら強い疑いまで） |
 | `line` | 黒い線の、細かい濃さのぶれ | 要確認（`flat` なら強い疑いまで） |
@@ -89,13 +90,15 @@ const report = await inspect(bytes, pixels, { original, templates: await latestT
 
 **模様**: 同じ会社の画像に共通する、目に見えない模様です。画像を 1024×1024 に引き伸ばし、`data/` にある型と比べます。余白のあるスクリーンショットや、四辺を切った画像では、元の絵の位置を探してから比べます。Google や OpenAI が説明している透かしと同じものかは、確かめていません。各社の公式の検出器の代わりにはなりません。
 
+**升目の癖**: Grok の画像には、画像の全体に入った共通の模様は見つかりませんでした。代わりに、16 画素ごとに同じ形がくり返す、ごく弱い癖があります。半分ほどの画像でしか見つからず、縮小や保存し直しで消えやすいので、強さは要確認です。縦横比が Grok の画像と同じときだけ調べます。
+
 それぞれの調べ方と、その理由は、[検出のしくみ](docs/how-it-works.md)で、画像の作りから順に説明しています。
 
-手がかりを 1 つずつ使うための関数（`readTraces`、`readWatermark`、`findPattern`、`checkFill`、`checkLines`）も、`tegakari` から取り出せます。
+手がかりを 1 つずつ使うための関数（`readTraces`、`readWatermark`、`findPattern`、`findTile`、`checkFill`、`checkLines`）も、`tegakari` から取り出せます。
 
 ## 見つかる割合
 
-公開されているデータ集の新しい画像で測った割合です。Gemini と GPT の行は、データ集に新しい画像が増えるたびに、毎週の点検で測り直します。ほかの行のデータ集はもう増えないので、測ったのは 1 回だけです。塗りと線は、平らな絵と判定したものの中での割合です。平らな絵の枚数が少ない行は、参考程度に見てください。
+公開されているデータ集の新しい画像で測った割合です。Gemini、GPT、Grok の行は、データ集に新しい画像が増えるたびに、毎週の点検で測り直します。Grok の「模様」は、升目の癖が見つかった割合です。ほかの行のデータ集はもう増えないので、測ったのは 1 回だけです。塗りと線は、平らな絵と判定したものの中での割合です。平らな絵の枚数が少ない行は、参考程度に見てください。
 
 <!-- rates -->
 | モデル | データ集 | 測った日 | 枚数 | 模様 | 塗り（平らな絵の枚数） | 線（同じ） | どれか 1 つ以上 |
@@ -104,6 +107,7 @@ const report = await inspect(bytes, pixels, { original, templates: await latestT
 | GPT（モデル名の記載なし） | [gpt-generated-image-collection](https://huggingface.co/datasets/winrisef/gpt-generated-image-collection) | 2026-12-27 | 40 | 100% | 100%（7 枚） | 29% | 100% |
 | Nano Banana Pro | [nano-banana-pro-generated-1k](https://huggingface.co/datasets/ash12321/nano-banana-pro-generated-1k) | 2026-12-27 | 40 | 100% | 100%（13 枚） | 31% | 100% |
 | GPT Image 2 | [gpt-image-2-prompts-datasets](https://huggingface.co/datasets/Goku-OpenLab/gpt-image-2-prompts-datasets) | 2026-12-27 | 40 | 85% | 76%（21 枚） | 95% | 98% |
+| Grok（データ集にある全モデル） | [text-to-image-human-feedback-benchmark](https://huggingface.co/datasets/Rapidata/text-to-image-human-feedback-benchmark) | 2026-12-28 | 50 | 58% | 85%（13 枚） | 23% | 84% |
 <!-- /rates -->
 
 生成 AI の作り方が変われば、どの手がかりも効かなくなることがあります。使う前に、測った日を見てください。
@@ -119,7 +123,7 @@ const report = await inspect(bytes, pixels, { original, templates: await latestT
 | クリップアート 60 枚（Openclipart） | 1 |
 | 平らな塗りの商用の絵 200 枚（公開していないもの） | 12 |
 
-- 出たのは、どれも塗りか線です。模様は、人の画像とほかの生成 AI の画像 526 枚で 0 枚でした。
+- 出たのは、どれも塗りか線です。模様は、人の画像とほかの生成 AI の画像 526 枚で 0 枚でした。升目の癖は、人の画像 366 枚とほかの生成 AI の画像 498 枚で 0 枚ですが、境目をこの画像で決めたので、ほかの画像では出ることがあります（見積もりでは 1,000 枚に 2 枚ほど）。
 - 写真に `flat: true` を付けると、ほとんどが疑われます。平らな塗りの絵にだけ使ってください。
 - 筆や鉛筆の質感がある絵、グラデーション、写真を貼った絵は、人が作ったものでも疑われやすくなります。
 - 境目は手元の画像を見て決めたので、ほかの画像ではこれより多く疑う可能性があります。
@@ -127,7 +131,7 @@ const report = await inspect(bytes, pixels, { original, templates: await latestT
 ## 限界
 
 - 模様は、JPEG での保存し直し、0.7 倍ほどの縮小、四辺の切り抜きなら、多くの画像で見つかります。切り抜きは、縦と横がそれぞれ元の 4 割ほどまでです。それより小さいと、見つかりにくくなります。0.5 倍より小さく縮めた画像、左右を反転した画像、回転した画像、別の絵の一部に小さく置いた画像では見つかりません。切り抜いてから大きさを変えた画像も苦手です。
-- 模様を調べられるのは Google と OpenAI だけです。OpenAI は、2026 年 4 月 25 日より前の画像には模様がありません。
+- 模様を調べられるのは Google と OpenAI だけです。Grok は升目の癖で調べますが、切り抜いた画像、縦横比を変えた画像、スクリーンショットの中の絵では見つかりません。見つからない画像が半分ほどあります。加工していないファイルなら記録が、平らな絵なら塗りが、別の手がかりになります。OpenAI は、2026 年 4 月 25 日より前の画像には模様がありません。
 - ChatGPT の新しい画像でも、模様が見つからないことがあります。C2PA の署名も消えていると、塗りと線しか手がかりが残りません。
 - 記録と署名は、保存し直したり、SNS に載せたりすると消えます。公開の透かしは、JPEG で保存し直すと消えます。
 - C2PA は、カメラや普通の編集ソフトも付けます。署名があるだけでは、AI の手がかりにしません。

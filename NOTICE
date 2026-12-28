@@ -35,6 +35,13 @@ data/templates.js
   - ash12321/nano-banana-pro-generated-1k (MIT), https://huggingface.co/datasets/ash12321/nano-banana-pro-generated-1k
   - Goku-OpenLab/gpt-image-2-prompts-datasets (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/), https://huggingface.co/datasets/Goku-OpenLab/gpt-image-2-prompts-datasets
 
+data/tiles.js, tools/noise.bin
+  Averages and a covariance computed from images in public collections. No image is included.
+  - Rapidata/text-to-image-human-feedback-benchmark (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/), https://huggingface.co/datasets/Rapidata/text-to-image-human-feedback-benchmark
+    The collection notes that each image is also governed by the terms of use of the provider of the model that made it.
+  - winrisef/gpt-generated-image-collection (MIT), https://huggingface.co/datasets/winrisef/gpt-generated-image-collection
+  - nyuuzyou/openclipart (CC0 1.0), https://huggingface.co/datasets/nyuuzyou/openclipart
+
 data/trust.js
   Unmodified copies of public certificate lists, joined into one file.
   - C2PA Trust List and C2PA TSA Trust List, C2PA (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/), https://github.com/c2pa-org/conformance-public

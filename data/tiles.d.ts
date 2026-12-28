@@ -1,0 +1,2 @@
+declare const list: readonly { maker: 'xai'; name: string; sizes: readonly (readonly [width: number, height: number])[]; threshold: number; weights: readonly number[] }[]
+export default list

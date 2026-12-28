@@ -54,5 +54,19 @@
       "line": 0.952,
       "any": 0.975
     }
+  },
+  {
+    "id": "grok",
+    "date": "2026-12-28",
+    "newest": "data/train-01864.parquet",
+    "rates": {
+      "images": 50,
+      "flat": 13,
+      "record": 0.14,
+      "pattern": 0.58,
+      "fill": 0.846,
+      "line": 0.231,
+      "any": 0.84
+    }
   }
 ]

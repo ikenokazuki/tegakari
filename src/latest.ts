@@ -1,6 +1,7 @@
 import type { TemplateSet } from './match.js'
 import { PATTERN_LENGTH } from './pattern.js'
 import { loadTemplates, type Template, TEMPLATES } from './templates.js'
+import { isTile, type Tile, TILES } from './tile.js'
 
 /** 最新の型の置き場所。v1 は形の版 */
 export const LATEST_URL = 'https://ikenokazuki.github.io/tegakari/data/v1/templates.json'
@@ -17,7 +18,7 @@ export interface LatestOptions {
 }
 interface Known { set: TemplateSet; sha256: string; next: number }
 
-const HOUR = 3_600_000, MAX_LIST = 64 * 1024, MAX_TEMPLATES = 64
+const HOUR = 3_600_000, MAX_LIST = 64 * 1024, MAX_TEMPLATES = 64, MAX_TILES = 16
 const known = new Map<string, Known>(), asking = new Map<string, Promise<TemplateSet>>()
 
 /** limit バイトを超えたらやめる */
@@ -32,19 +33,21 @@ async function read(body: ReadableStream<Uint8Array>, limit: number): Promise<Ui
 }
 const digest = async (data: Int8Array) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new Int8Array(data)))].map(v => v.toString(16).padStart(2, '0')).join('')
 
-function check(value: unknown): { list: Template[]; sha256: string } {
-  const { list, sha256 } = value as { list: Template[]; sha256: string }
+/** tiles は後から足したので、ないこともある。0.1.0 は、知らない項目を読み飛ばす */
+function check(value: unknown): { list: Template[]; sha256: string; tiles: readonly Tile[] } {
+  const { list, sha256, tiles = TILES } = value as { list: Template[]; sha256: string; tiles?: Tile[] }
   const isSize = (v: unknown) => Array.isArray(v) && v.length === 2 && v.every(n => Number.isInteger(n) && n > 0)
   const fine = Array.isArray(list) && list.length > 0 && list.length <= MAX_TEMPLATES && /^[0-9a-f]{64}$/.test(sha256)
     && list.every(t => (t.maker === 'google' || t.maker === 'openai') && typeof t.name === 'string' && Array.isArray(t.sizes) && t.sizes.every(isSize))
+    && Array.isArray(tiles) && tiles.length <= MAX_TILES && tiles.every(isTile)
   if (!fine) throw new TypeError('unknown form of templates')
-  return { list, sha256 }
+  return { list, sha256, tiles }
 }
 
 async function ask(url: string, maxAge: number, timeout: number, onError?: (error: unknown) => void): Promise<TemplateSet> {
   const last = known.get(url)
   if (last && Date.now() < last.next) return last.set
-  const now = last ?? { set: { list: TEMPLATES, data: await loadTemplates() }, sha256: '' }
+  const now = last ?? { set: { list: TEMPLATES, data: await loadTemplates(), tiles: TILES }, sha256: '' }
   try {
     const have = now.sha256 || await digest(now.set.data) // 内蔵の型と同じなら、中身は取りに行かない
     const signal = AbortSignal.timeout(timeout)
@@ -53,7 +56,7 @@ async function ask(url: string, maxAge: number, timeout: number, onError?: (erro
       if (!response.ok || !response.body) throw new Error(`templates: HTTP ${response.status}`)
       return { body: response.body, from: response.url }
     }
-    const found = await get(url), { list, sha256 } = check(JSON.parse(new TextDecoder().decode(await read(found.body, MAX_LIST))))
+    const found = await get(url), { list, sha256, tiles } = check(JSON.parse(new TextDecoder().decode(await read(found.body, MAX_LIST))))
     let { data } = now.set
     if (sha256 !== have) {
       const { body } = await get(new URL(`${sha256}.bin`, found.from))
@@ -61,7 +64,7 @@ async function ask(url: string, maxAge: number, timeout: number, onError?: (erro
       if (await digest(data) !== sha256) throw new Error('templates are broken')
     }
     if (data.length !== list.length * PATTERN_LENGTH) throw new RangeError('templates do not match the list')
-    const set = { list, data }
+    const set = { list, data, tiles }
     known.set(url, { set, sha256, next: Date.now() + maxAge })
     return set
   } catch (error) {
