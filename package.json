@@ -1,6 +1,6 @@
 {
   "name": "tegakari",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Signals that an image may be AI-generated: uneven flat colors, embedded metadata, open watermarks, and shared faint patterns. No model, no dependencies. Browser, Bun and Node.",
   "type": "module",
   "license": "MIT",
@@ -21,18 +21,18 @@
     ".": {
       "types": "./dist/index.d.ts",
       "bun": "./src/index.ts",
-      "import": "./dist/index.js"
+      "default": "./dist/index.js"
     },
     "./decode": {
       "types": "./dist/decode.d.ts",
       "browser": "./dist/decode.browser.js",
       "bun": "./src/decode.bun.ts",
-      "import": "./dist/decode.js"
+      "default": "./dist/decode.js"
     },
     "./c2pa": {
       "types": "./dist/c2pa.d.ts",
       "bun": "./src/c2pa.ts",
-      "import": "./dist/c2pa.js"
+      "default": "./dist/c2pa.js"
     }
   },
   "bin": {

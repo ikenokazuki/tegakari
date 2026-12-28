@@ -30,6 +30,11 @@ test('配る中身がそろっていて、Node でも動く', async () => {
     await $`bun build --target=bun --outfile=${dir}/app.js ${dir}/app.ts`.cwd(dir).quiet()
     expect(await $`bun ${dir}/app.js ${image}`.text()).toBe('1024\n')
     await $`rmdir ${dir}/node_modules && ln -s ${import.meta.dir}/../node_modules ${dir}/node_modules`
+    // require() でも、import と同じものを読み込める。サーバーの雛形には、CommonJS のものが多い
+    const both = `
+      const same = async p => { const a = require(p), b = await import(p); return Object.keys(b).length > 0 && Object.keys(b).every(k => a[k] === b[k]) }
+      Promise.all(['tegakari', 'tegakari/decode', 'tegakari/c2pa'].map(same)).then(v => console.log(v.join()))`
+    expect(await $`node --input-type=commonjs -e ${both}`.cwd(`${dir}/package`).text()).toBe('true,true,true\n')
     const [node, bun] = await Promise.all(['node', 'bun'].map(async command => {
       const r = await $`${command} ${dir}/package/dist/cli.js --json ${image} ${import.meta.dir}/fixtures/google/nb3.jpg ${import.meta.dir}/fixtures/openai/1008x1792.jpg`.nothrow().quiet()
       expect(r.exitCode).toBe(1)

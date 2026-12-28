@@ -36,6 +36,8 @@ report.clues   // [{ kind: 'pattern', strength: 'strong', text: '理由', where:
 
 - 自分で画像を開くなら、`decode` の代わりに `{ data, width, height }` を渡します。`data` は 1 画素 4 バイト（赤、緑、青、不透明度）で、`canvas` の `getImageData` の結果をそのまま渡せます。
 - 手がかりのない画像では、1 枚に数秒かかります。ブラウザでは Worker の中で呼んでください。
+- サーバーで使うなら、1 枚ずつ順に調べ、メモリーは 1 GB を割り当ててください。Node では、手がかりのない画像で 400 MB ほど使います。Cloud Functions（Firebase を含む）の既定の 256 MB では足りません。
+- `import` でも `require()` でも読み込めます。`require()` には Node 22.12 以上が要ります。
 - `kind` は、効かなくなった手がかりを外したり、新しいものを足したりすると変わります。知らない `kind` は、`strength` と `text` で扱ってください。
 - 場所の地図は、塗りなら `report.fill.map`、線なら `report.line.map` にあります。
 
