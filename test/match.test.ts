@@ -85,6 +85,10 @@ test.each([[2720, 1530], [2048, 1152]])('大きな画像（%i×%i）の四辺を
   const full = resize(await pixels(await marked('google', w, h)), w, h) // 読み込みは長い辺を 2048 画素に縮める
   expect(await findIn(crop(full, 90, 60, w - 220, h - 130))).toMatchObject({ maker: 'google', found: true, cropped: true, threshold: 7 })
 })
+test.each([[90, 40, 700, 480], [620, 300, 500, 480]])('大きさを問わない共通の型しか合わない画像の、小さな切り抜き（%i, %i から %i×%i）', async (x, y, w, h) => {
+  const cut = crop(await pixels(await marked('common', 1536, 1024)), x, y, w, h)
+  expect(await find(await new Bun.Image(toPng(cut)).jpeg({ quality: 85 }).bytes())).toMatchObject({ maker: 'openai', found: true, cropped: true, threshold: 9, frame: null })
+})
 test('模様がなければ、点数だけを返す', async () => {
   const r = await findIn(base)
   expect(r.found).toBe(false)
