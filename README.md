@@ -123,4 +123,4 @@ const report = await inspect(bytes, pixels, { original, signature })
 
 ## ライセンス
 
-MIT。`readWatermark` は、[invisible-watermark](https://github.com/ShieldMnt/invisible-watermark)（MIT）の読み取り方を移したものです。模様の型と、C2PA の発行元のリストの出どころは [NOTICE](NOTICE) にあります。
+MIT。`readWatermark` は、[invisible-watermark](https://github.com/ShieldMnt/invisible-watermark)（MIT）の読み取りの処理を、Python から TypeScript に書き直したものです。元の著作権の表示と、模様の型や C2PA の発行元のリストの出どころは [NOTICE](NOTICE) にあります。

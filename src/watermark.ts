@@ -1,4 +1,4 @@
-// invisible-watermark（MIT、https://github.com/ShieldMnt/invisible-watermark）の dwtDct の読み取り方を移したもの
+// invisible-watermark（MIT、https://github.com/ShieldMnt/invisible-watermark）の dwtDct の読み取りの処理を、Python から書き直したもの
 import type { Pixels } from './fill.js'
 
 /** match は、既知の値とビットが一致した割合 */
