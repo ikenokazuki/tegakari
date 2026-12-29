@@ -26,7 +26,7 @@
   .status { margin: 16px 0; padding: 14px 16px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); }
   :where(#verdict) { padding: 16px 20px; border-radius: 10px; border-left: 8px solid; }
   #verdict h2 { font-size: 1.4rem; margin: 0; }
-  #clues { margin: 16px 0; padding-left: 1.3em; } #clues:empty { display: none; }
+  #clues { margin: 16px 0; padding-left: 1.3em; } #clues:empty { display: none; } #clues canvas { display: block; max-width: min(100%, 240px); height: auto; margin: 6px 0 10px; border: 3px solid var(--accent); }
   .flat { display: block; margin: -8px 0 20px; } pre { overflow-x: auto; padding: 12px 16px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); }
   .evidence, .strong { background: var(--bad-bg); border-color: var(--bad); } .evidence h2, .strong h2 { color: var(--bad); }
   .check { background: var(--warn-bg); border-color: #d38a16; } .check h2 { color: var(--warn); }
@@ -36,7 +36,7 @@
   figure img, figure canvas { display: block; max-width: 100%; max-height: 72vh; width: auto; height: auto; margin: 0 auto; border: 1px solid var(--line); background: #fff; }
   figcaption { font-size: .875rem; margin-top: 6px; }
   .key { display: inline-block; width: 1em; height: 1em; margin: 0 4px 0 10px; vertical-align: -.15em; border: 1px solid #0003; }
-  .key.even { background: #8fd3a6; } .key.uneven { background: repeating-linear-gradient(45deg, #e5483b 0 2px, #f6aba4 2px 5px); } .key.line { background: none; border: 2px solid #c76a00; }
+  .key.even { background: #8fd3a6; } .key.uneven { background: repeating-linear-gradient(45deg, #e5483b 0 2px, #f6aba4 2px 5px); } .key.line { background: none; border: 2px solid #c76a00; } .key.part { background: none; border: 2px solid var(--accent); }
   dl { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
   dl > div { display: grid; grid-template-columns: 11em 1fr; gap: 4px 16px; padding: 10px 16px; border-top: 1px solid var(--line); }
   dl > div:first-child { border-top: 0; }
@@ -62,7 +62,7 @@
     <div class="pictures">
       <figure><img id="original" alt="調べた画像"><figcaption>調べた画像</figcaption></figure>
       <figure><canvas id="map" role="img" aria-label="塗りと線の地図"></canvas>
-        <figcaption>塗りと線の地図 <span class="key even"></span>そろっている <span class="key uneven"></span>ばらついている <span class="key line"></span>線がぶれている（薄い所は調べていない）</figcaption></figure>
+        <figcaption>塗りと線の地図 <span class="key even"></span>そろっている <span class="key uneven"></span>ばらついている <span class="key line"></span>線がぶれている <span class="key part"></span>手がかりのある範囲（薄い所は調べていない）</figcaption></figure>
     </div>
     <h2>内訳</h2>
     <dl id="details"></dl>

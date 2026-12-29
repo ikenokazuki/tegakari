@@ -1,5 +1,5 @@
 import type { Signature } from '../src/c2pa'
-import { FILL_BLOCK as CELL, FILL_THRESHOLD, LINE_CELL, LINE_THRESHOLD, type Verdict } from '../src/index'
+import { type Clue, FILL_BLOCK as CELL, FILL_THRESHOLD, LINE_CELL, LINE_THRESHOLD, type Verdict } from '../src/index'
 import type { Answer, Ask } from './worker'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -58,7 +58,7 @@ function details({ report: r, signature: s }: Extract<Answer, { report: unknown 
   ]
 }
 
-function draw(image: HTMLImageElement, { report: { fill, line, pattern }, width, height }: Extract<Answer, { report: unknown }>) {
+function draw(image: HTMLImageElement, { report: { fill, line, clues }, width, height }: Extract<Answer, { report: unknown }>) {
   const canvas = $<HTMLCanvasElement>('map'), g = canvas.getContext('2d')!
   canvas.width = width
   canvas.height = height
@@ -78,12 +78,23 @@ function draw(image: HTMLImageElement, { report: { fill, line, pattern }, width,
   g.strokeStyle = '#c76a00'
   g.lineWidth = Math.max(2, width / 500)
   line?.map.forEach((v, i) => { if (v === 2) g.strokeRect(i % line.cols * LINE_CELL + 3, Math.floor(i / line.cols) * LINE_CELL + 3, LINE_CELL - 6, LINE_CELL - 6) })
-  if (pattern.found && pattern.frame) {
-    const f = pattern.frame
-    g.strokeStyle = '#1f5fae'
-    g.lineWidth = Math.max(4, width / 200)
-    g.strokeRect(f.x, f.y, f.width, f.height)
-  }
+  g.strokeStyle = '#1f5fae'
+  g.lineWidth = Math.max(4, width / 200)
+  for (const { where: w } of clues) if (w) g.strokeRect(w.x, w.y, w.width, w.height)
+}
+
+/** 手がかりの文。画像の一部で見つかったものは、写真かどうかなどを一目で確かめられるように、その範囲も見せる */
+function clue(image: HTMLImageElement, width: number, { text, where: w }: Clue) {
+  const item = element('li', text)
+  if (!w || !image.naturalWidth) return item
+  const canvas = document.createElement('canvas'), k = Math.min(1, 480 / Math.max(w.width, w.height)), q = image.naturalWidth / width
+  canvas.width = Math.round(w.width * k)
+  canvas.height = Math.round(w.height * k)
+  canvas.setAttribute('role', 'img')
+  canvas.setAttribute('aria-label', '手がかりのある範囲')
+  canvas.getContext('2d')!.drawImage(image, w.x * q, w.y * q, w.width * q, w.height * q, 0, 0, canvas.width, canvas.height)
+  item.append(canvas)
+  return item
 }
 
 async function check(file: File) {
@@ -104,7 +115,7 @@ async function check(file: File) {
   const { verdict, clues } = answer.report, [title, text] = VERDICTS[verdict]
   $('verdict').className = verdict
   $('verdict').replaceChildren(element('h2', title), element('p', text))
-  $('clues').replaceChildren(...clues.map(c => element('li', c.text)))
+  $('clues').replaceChildren(...clues.map(c => clue(image, answer.width, c)))
   $('details').replaceChildren(...details(answer).map(([name, value]) => {
     const row = document.createElement('div')
     row.append(element('dt', name), element('dd', value))

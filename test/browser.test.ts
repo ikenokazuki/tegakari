@@ -5,7 +5,7 @@ import { createReader } from '../src/c2pa'
 import { decode } from '../src/decode'
 import { inspect, latestTemplates, loadTemplates, TEMPLATES, TILES } from '../src/index'
 import { buildSite } from '../tools/site'
-import { bytes, fixtures, toPng, withText } from './images'
+import { bytes, fixtures, pasted, pixels, toPng, withText } from './images'
 import { drawing, wobbly } from './paint'
 
 const plain = toPng(drawing(700, 600)), files: Record<string, Uint8Array> = {
@@ -64,6 +64,21 @@ test('ブラウザでも Bun と同じ判定になり、画像を外へ送らな
   const probe = `addEventListener('securitypolicyviolation', e => done(e.effectiveDirective)); fetch('https://example.com/', { mode: 'no-cors' }).then(() => done('sent'), () => {})`
   expect(await view.evaluate<string>(`new Promise(done => { ${probe} })`)).toBe('connect-src')
   expect(await view.evaluate<string>(`new Promise(done => { new Worker(URL.createObjectURL(new Blob([${JSON.stringify(`const done = v => postMessage(v); ${probe}`)}]))).onmessage = e => done(e.data) })`)).toBe('connect-src')
+})
+test('画像の一部だけで見つかったときは、その範囲を切り出して見せる', async () => {
+  const art = await pixels(files['google.jpg']!)
+  files['pasted.png'] = toPng(pasted(art, 200, 120, art.width + 500, art.height + 300))
+  expect((await put('pasted.png')).verdict).toBe('strong')
+  const [count, shape, red] = JSON.parse(await view.evaluate<string>(`(() => {
+    const all = document.querySelectorAll('#clues canvas'), c = all[0], d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+    let red = 0; for (let i = 0; i < d.length; i += 4) red += d[i]
+    return JSON.stringify([all.length, c.width / c.height, red / (d.length / 4)])
+  })()`)) as number[]
+  expect(count).toBe(1)
+  expect(shape!).toBeCloseTo(art.width / art.height, 1)
+  expect(Math.abs(red! - Uint8Array.from(art.data).reduce((sum, v, i) => i % 4 ? sum : sum + v, 0) / (art.data.length / 4))).toBeLessThan(3)
+  await put('google.jpg')
+  expect(await view.evaluate<number>(`document.querySelectorAll('#clues canvas').length`)).toBe(0)
 })
 test('試用ページと一緒に、最新の型も配る', async () => {
   const errors: unknown[] = []
