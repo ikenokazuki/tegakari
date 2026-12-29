@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { decode } from '../src/decode'
 import { findPattern, loadTemplates, PATTERN_LENGTH, type Pixels, resize, TEMPLATES } from '../src/index'
-import { bytes, crop, fixtures, pixels, png, toPng } from './images'
+import { bytes, crop, fixtures, mirror, pasted, pixels, png, toPng } from './images'
 import { drawing } from './paint'
 
 const templates = await loadTemplates()
@@ -76,6 +76,17 @@ test.each([[60, 90], [0, 150]])('スクリーンショットの中の絵 左右 
   expect(r).toMatchObject({ maker: 'google', found: true, cropped: false })
   for (const [k, v] of Object.entries({ x: left, y: top, width, height })) expect(Math.abs(r.frame![k as 'x'] - v)).toBeLessThanOrEqual(2)
   expect((await find(b)).frame).toBeNull()
+})
+test('左右を反転した画像', async () => {
+  const p = await pixels(recent)
+  expect(await findIn(p)).toMatchObject({ found: true, flipped: false })
+  expect(await find(await new Bun.Image(toPng(mirror(p))).jpeg({ quality: 85 }).bytes())).toMatchObject({ maker: 'google', cropped: false, found: true, flipped: true })
+})
+test.each([false, true])('色と形でうまった紙面に、縮めて四角く貼られた絵（反転 %p）', async flipped => {
+  const p = await pixels(await bytes(fixtures('google')[0]!)), w = Math.round(p.width * .7), h = Math.round(p.height * .7), small = resize(p, w, h)
+  const r = await find(await new Bun.Image(toPng(pasted(flipped ? mirror(small) : small, 230, 170, w + 600, h + 420))).jpeg({ quality: 88 }).bytes())
+  expect(r).toMatchObject({ maker: 'google', found: true, flipped, cropped: false })
+  for (const [k, v] of Object.entries({ x: 230, y: 170, width: w, height: h })) expect(Math.abs(r.frame![k as 'x'] - v)).toBeLessThanOrEqual(2)
 })
 test('四辺を切り取り、JPEG で保存し直した画像', async () => {
   const cut = crop(await pixels(await bytes(`${import.meta.dir}/fixtures/c2pa/google.png`)), 90, 40, 850, 900)

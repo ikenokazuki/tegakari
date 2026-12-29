@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test'
 import { matchPattern, PATTERN_LENGTH, type Pixels, readSpectrum } from '../src/index'
+import { flipSpectrum } from '../src/pattern'
+import { mirror } from './images'
 import { paint } from './paint'
 
 const points = Array.from({ length: 40 }, (_, i) => ({
@@ -26,6 +28,10 @@ function make(amp: number, h = 1024, y0 = 0): Pixels {
 }
 const at = (p: Pixels, shift?: { x?: number; y?: number }) => matchPattern(readSpectrum(p), template, shift)
 
+test('左右を反転した画像の波は、元の画像の波から計算できる', () => {
+  const p = make(.1), a = readSpectrum(mirror(p)), b = flipSpectrum(readSpectrum(p))
+  expect(Math.max(...a.map((v, i) => Math.abs(v - b[i]!)))).toBeLessThan(1e-4)
+})
 test('入れた模様を見つける', () => expect(at(make(.1))).toBeGreaterThan(20)) // 試作では 35.0
 test('模様がなければ低い', () => {
   const plain = make(0)

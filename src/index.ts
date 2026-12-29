@@ -9,5 +9,5 @@ export { CROPPED_THRESHOLD, findPattern, type PatternHit, SMALL_THRESHOLD, type 
 export { findTile, type Tile, type TileHit, TILES } from './tile.js'
 export { loadTemplates, type Size, type Template, TEMPLATES } from './templates.js'
 export { LATEST_URL, type LatestOptions, latestTemplates } from './latest.js'
-export { findFrames } from './frames.js'
+export { findFrames, findPanels } from './frames.js'
 export { resize, type Rect } from './resize.js'

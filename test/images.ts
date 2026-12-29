@@ -13,6 +13,22 @@ export const crop = (p: Pixels, x: number, y: number, width: number, height: num
   for (let row = 0; row < height; row++) { const from = ((y + row) * p.width + x) * 4; data.set(p.data.subarray(from, from + width * 4), row * width * 4) }
   return { data, width, height }
 }
+/** 左右を反転する */
+export const mirror = ({ data, width, height }: Pixels): Pixels => {
+  const out = new Uint32Array(width * height), from = new Uint32Array(new Uint8Array(data).buffer)
+  for (let i = 0; i < out.length; i++) out[i] = from[i + width - 1 - 2 * (i % width)]!
+  return { data: new Uint8Array(out.buffer), width, height }
+}
+/** 色と形でうまった紙面に、絵を四角く貼る */
+export const pasted = (p: Pixels, x: number, y: number, width: number, height: number): Pixels => {
+  const data = new Uint8Array(width * height * 4)
+  for (let v = 0, i = 0; v < height; v++) for (let u = 0; u < width; u++, i += 4) {
+    if (u >= x && u < x + p.width && v >= y && v < y + p.height) { data.set(p.data.subarray(((v - y) * p.width + u - x) * 4, ((v - y) * p.width + u - x) * 4 + 4), i); continue }
+    const disc = Math.hypot(u % 340 - 170, v % 290 - 145) < 90, band = v % 410 < 60
+    data.set(disc ? [240, 130, 150, 255] : band ? [90, 160, 210, 255] : [250 - (u >> 5), 225, 120 + (v >> 5), 255], i)
+  }
+  return { data, width, height }
+}
 export const toPng = (p: Pixels) => png(p.width, p.height, new Uint8Array(p.data))
 
 export function chunk(type: string, data: Uint8Array): Uint8Array {

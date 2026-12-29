@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
-import { findFrames, type Rect } from '../src/index'
-import { pixels, png } from './images'
+import { findFrames, findPanels, type Rect } from '../src/index'
+import { pasted, pixels, png, toPng } from './images'
 import { paint } from './paint'
 
 /** 端まで模様のある絵 */
@@ -74,4 +74,17 @@ test('縁から少しずつ色が変わる大きな画像でも、すぐ終わ�
   const started = performance.now()
   findFrames({ width: size, height: size, data })
   expect(performance.now() - started).toBeLessThan(3000)
+})
+
+test('色と形でうまった紙面に、四角く貼られた絵', async () => {
+  const p = pasted(art, 210, 330, 1500, 1300)
+  expect(findPanels(p)).toContainEqual({ x: 210, y: 330, width: w, height: h })
+  expect(findPanels(await pixels(await new Bun.Image(toPng(p)).jpeg({ quality: 82 }).bytes())).some(r => near(r, 210, 330))).toBe(true)
+})
+test('紙面の角に寄せて貼られた絵は、紙面の端も境目とみる', () => expect(findPanels(pasted(art, 0, 580, 1500, 1300))).toContainEqual({ x: 0, y: 580, width: w, height: h }))
+test('貼られた絵の候補は 4 つまで。境目のない絵、小さな絵では何も返さない', () => {
+  const grid = { width: 1500, height: 1500, data: Uint8Array.from({ length: 1500 * 1500 * 4 }, (_, i) => { const x = (i >> 2) % 1500, y = Math.floor((i >> 2) / 1500); return i % 4 === 3 ? 255 : (Math.floor(x / 150) + Math.floor(y / 150)) % 2 * 200 }) }
+  expect(findPanels(grid).length).toBe(4)
+  expect(findPanels(art)).toEqual([])
+  expect(findPanels({ width: 5, height: 5, data: new Uint8Array(100) })).toEqual([])
 })

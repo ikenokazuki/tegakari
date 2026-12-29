@@ -125,6 +125,17 @@ export function spectrumOf(p: Plane): Float32Array {
   return out
 }
 
+/** 1024×1024 の画像を左右に反転したときの波。反転した画像を読み直さなくても、元の画像の波から決まる */
+export function flipSpectrum(spectrum: Float32Array): Float32Array {
+  const out = new Float32Array(PATTERN_LENGTH)
+  for (let y = 0, i = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++, i += 2) {
+    const from = ((ROWS - 1 - y) * COLS + x) * 2, a = spectrum[from]!, b = -spectrum[from + 1]!, c = COS[x]!, s = -SIN[x]!
+    out[i] = a * c - b * s
+    out[i + 1] = a * s + b * c
+  }
+  return out
+}
+
 /**
  * 型との一致の強さ。模様がなければ平均 0、ばらつき 1。
  * shift を渡すと、画像が元の絵の途中から始まるとみて、横に 0〜x 画素、縦に 0〜y 画素ずらした中の最大を返す。

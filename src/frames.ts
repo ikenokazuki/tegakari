@@ -66,3 +66,52 @@ export function findFrames({ data, width, height }: Pixels): Rect[] {
   }
   return kept.slice(-MAX_FRAMES)
 }
+
+const PANELS = 4 // 実物の制作物に貼った 88 枚で、正しい範囲の 8 割が 4 位までに入った
+const LINES = 16 // 縦と横のそれぞれで、組み合わせに使う境目の数
+const EDGE = 10, EDGE_MAX = 32, LONG = 1500 // 境目とみなす隣との差、数えるときの上限、境目の合計の下限
+const TRACED = .5 // 四角の辺のうち、境目のある割合の下限
+const PAGE_EDGE = .8 // 紙面の端は、いつも境目とみなせるので、少し低く数える
+const BEYOND = .15, BEYOND_COST = .3 // 四角の角より先まで続く境目は、紙面の飾りかもしれないので下げる
+
+/**
+ * デザインの中に四角く貼られた絵の範囲を探す。余白が 1 色でなくてもよい。
+ * まっすぐ長く続く色の境目を縦と横に集め、四辺がそろう組を、境目のはっきりした順に返す
+ */
+export function findPanels({ data, width, height }: Pixels): Rect[] {
+  const lines = (columns: boolean) => {
+    const across = columns ? width : height, along = columns ? height : width, near = columns ? 4 : width * 4
+    /** line 番目の列（または行）の k 番目の画素と、その手前の画素との差 */
+    const step = (line: number, k: number) => {
+      const i = columns ? (k * width + line) * 4 : (line * width + k) * 4
+      return Math.max(Math.abs(data[i]! - data[i - near]!), Math.abs(data[i + 1]! - data[i + 1 - near]!), Math.abs(data[i + 2]! - data[i + 2 - near]!))
+    }
+    const run = new Float64Array(across), longest = new Float64Array(across)
+    const visit = (line: number, k: number) => {
+      run[line] = Math.max(0, run[line]! + Math.min(EDGE_MAX, step(line, k)) - EDGE)
+      longest[line] = Math.max(longest[line]!, run[line]!)
+    }
+    if (columns) for (let k = 0; k < along; k++) for (let line = 1; line < across; line++) visit(line, k) // メモリの並びの順に読む
+    else for (let line = 1; line < across; line++) for (let k = 0; k < along; k++) visit(line, k)
+    /** JPEG でにじんだ境目は隣の列にも出るので、いちばん強い列だけを残す */
+    const peak = (line: number) => [-2, -1, 1, 2].every(d => longest[line]! > (longest[line + d] ?? 0) || d > 0 && longest[line] === longest[line + d])
+    const kept = [...longest.keys()].filter(line => longest[line]! >= LONG && peak(line)).sort((a, b) => longest[b]! - longest[a]!).slice(0, LINES)
+    return [0, across, ...kept].sort((a, b) => a - b).map(at => {
+      if (at === 0 || at === across) return { at, traced: () => PAGE_EDGE }
+      const sum = new Uint32Array(along + 1)
+      for (let k = 0; k < along; k++) sum[k + 1] = sum[k]! + +(step(at, k) > EDGE)
+      return { at, traced: (from: number, to: number) => {
+        const more = Math.round((to - from) * BEYOND), a = Math.max(0, from - more), b = Math.min(along, to + more), inside = sum[to]! - sum[from]!
+        return inside / (to - from) - BEYOND_COST * (sum[b]! - sum[a]! - inside) / Math.max(1, b - a - to + from)
+      } }
+    })
+  }
+  const xs = lines(true), ys = lines(false), found: (Rect & { traced: number })[] = []
+  for (const [i, left] of xs.entries()) for (const right of xs.slice(i + 1)) for (const [j, top] of ys.entries()) for (const bottom of ys.slice(j + 1)) {
+    const w = right.at - left.at, h = bottom.at - top.at
+    if (Math.min(w, h) < MIN_SIDE || w === width && h === height) continue
+    const sides = [left.traced(top.at, bottom.at), right.traced(top.at, bottom.at), top.traced(left.at, right.at), bottom.traced(left.at, right.at)]
+    if (Math.min(...sides) >= TRACED) found.push({ x: left.at, y: top.at, width: w, height: h, traced: sides.reduce((a, b) => a + b) })
+  }
+  return found.sort((a, b) => b.traced - a.traced).slice(0, PANELS).map(({ traced, ...r }) => r)
+}

@@ -1,15 +1,15 @@
 import type { Pixels } from './fill.js'
-import { findFrames } from './frames.js'
-import { green, matchPattern, PATTERN_LENGTH, PATTERN_SIZE, type Plane, spectrumOf } from './pattern.js'
+import { findFrames, findPanels } from './frames.js'
+import { flipSpectrum, green, matchPattern, PATTERN_LENGTH, PATTERN_SIZE, type Plane, spectrumOf } from './pattern.js'
 import { type Rect, resample } from './resize.js'
 import { loadTemplates, type Template, TEMPLATES } from './templates.js'
 import type { Tile } from './tile.js'
 
 /**
  * found は、score が threshold 以上のときに true。cropped は、切り抜かれた画像とみて照合したときに true。
- * frame は、画像の一部だけで見つかったときの、その範囲
+ * flipped は、左右を反転した向きで見つかったときに true。frame は、画像の一部だけで見つかったときの、その範囲
  */
-export interface PatternHit { maker: Template['maker']; score: number; threshold: number; cropped: boolean; frame: Rect | null; found: boolean }
+export interface PatternHit { maker: Template['maker']; score: number; threshold: number; cropped: boolean; flipped: boolean; frame: Rect | null; found: boolean }
 
 export const WHOLE_THRESHOLD = 5
 export const CROPPED_THRESHOLD = 6 // 位置を変えて何度も比べるので、偶然の一致に備えて高くする
@@ -34,16 +34,16 @@ export async function findPattern(pixels: Pixels, original: { width: number; hei
   const { list, data } = set ?? { list: TEMPLATES, data: await loadTemplates() }, template = (i: number) => data.subarray(i * PATTERN_LENGTH, (i + 1) * PATTERN_LENGTH)
   const compare = (p: Plane, frame: Rect | null) => {
     const spectrum = spectrumAt(p, PATTERN_SIZE, PATTERN_SIZE)
-    return best(list.map(({ maker }, i) => {
-      const score = matchPattern(spectrum, template(i))
-      return { maker, score, threshold: WHOLE_THRESHOLD, cropped: false, frame, found: score >= WHOLE_THRESHOLD }
-    }))
+    return best([spectrum, flipSpectrum(spectrum)].flatMap((s, side) => list.map(({ maker }, i) => {
+      const score = matchPattern(s, template(i))
+      return { maker, score, threshold: WHOLE_THRESHOLD, cropped: false, flipped: side === 1, frame, found: score >= WHOLE_THRESHOLD }
+    })))
   }
   const plane = green(pixels), whole = compare(plane, null)
   if (whole.found) return whole
 
-  // スクリーンショットのように、余白や文字と一緒に写った絵
-  for (const frame of findFrames(pixels)) {
+  // デザインに四角く貼られた絵と、スクリーンショットのように余白や文字と一緒に写った絵
+  for (const frame of [...findPanels(pixels), ...findFrames(pixels)]) {
     const hit = compare(green(pixels, frame), frame)
     if (hit.found) return hit
   }
@@ -57,7 +57,7 @@ export async function findPattern(pixels: Pixels, original: { width: number; hei
     const key = `${width}x${height}`, cut = spectra.get(key) ?? spectrumAt(plane, width, height) // 同じ大きさの波は使い回す
     spectra.set(key, cut)
     const score = matchPattern(cut, template(i), { x: PATTERN_SIZE - width, y: PATTERN_SIZE - height })
-    hits.push({ maker: list[i]!.maker, score, threshold, cropped: true, frame: null, found: score >= threshold })
+    hits.push({ maker: list[i]!.maker, score, threshold, cropped: true, flipped: false, frame: null, found: score >= threshold })
   }
   for (const [i, t] of list.entries()) for (const [w, h] of sizesOf(t)) {
     const width = Math.round(PATTERN_SIZE * Math.min(1, aspect * h / w)), height = Math.round(PATTERN_SIZE * Math.min(1, w / h / aspect))
