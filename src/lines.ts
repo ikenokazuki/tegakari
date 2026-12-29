@@ -12,7 +12,7 @@ const REACH = 12 // 線を拾う窓は 25×25。これより太い黒は、線�
 const DARK = 60 // 周りよりこれだけ暗ければ線
 const CORE = 2.5 // 芯は、線の端からこれだけ離れた画素。縁のにじみを含めないため
 const MIN_CORES = 8 // 1 区画に要る芯の画素の数
-const MIN_CELLS = 40 // 小さな絵や、暗い背景に置いた絵で、数か所だけの乱れに引きずられないため
+export const MIN_CELLS = 40 // 小さな絵や、暗い背景に置いた絵で、数か所だけの乱れに引きずられないため
 
 /** 縦か横の窓の中の最大（sign が 1）か最小（-1）。窓の大きさによらず、1 画素あたり 3 回ほどの比較で済む方法（van Herk） */
 function sweep(from: Uint8Array, count: number, length: number, step: number, next: number, sign: 1 | -1): Uint8Array {
@@ -34,7 +34,13 @@ const median = (sorted: ArrayLike<number>) => (sorted[sorted.length >> 1]! + sor
  * 黒い線の濃さが、短い間隔で変わっていないかを調べる。人がソフトで引いた線は芯の色がそろい、生成 AI の線は細かくぶれる。
  * 筆や鉛筆の質感をつけた線も、ぶれているとみなす。線が少なければ null
  */
-export function checkLines({ data, width, height }: Pixels): LineResult | null {
+export function checkLines(pixels: Pixels): LineResult | null {
+  const result = measureLines(pixels)
+  return result.cells < MIN_CELLS ? null : result
+}
+
+/** checkLines と同じ。線が少なくても、区画ごとの地図を返す */
+export function measureLines({ data, width, height }: Pixels): LineResult {
   const size = width * height, gray = new Uint8Array(size)
   for (let i = 0, at = 0; i < size; i++, at += 4) {
     const alpha = data[at + 3]! / 255 // 透明な部分は白と混ぜる
@@ -70,6 +76,5 @@ export function checkLines({ data, width, height }: Pixels): LineResult | null {
     map[i] = off > LINE_THRESHOLD ? 2 : 1
     found.push(off)
   }
-  if (found.length < MIN_CELLS) return null
-  return { jitter: median(found.sort((a, b) => a - b)), cells: found.length, cols, rows, map }
+  return { jitter: found.length ? median(found.sort((a, b) => a - b)) : 0, cells: found.length, cols, rows, map }
 }

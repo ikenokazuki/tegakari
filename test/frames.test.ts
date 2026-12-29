@@ -82,6 +82,14 @@ test('色と形でうまった紙面に、四角く貼られた絵', async () =>
   expect(findPanels(await pixels(await new Bun.Image(toPng(p)).jpeg({ quality: 82 }).bytes())).some(r => near(r, 210, 330))).toBe(true)
 })
 test('紙面の角に寄せて貼られた絵は、紙面の端も境目とみる', () => expect(findPanels(pasted(art, 0, 580, 1500, 1300))).toContainEqual({ x: 0, y: 580, width: w, height: h }))
+test('紙面を横切る帯より、四隅で終わる四角を先に返す', () => {
+  const p = pasted(art, 610, 430, 1700, 1500), bands = [100, 420, 1290, 1460]
+  for (let y = 0; y < p.height; y++) for (let x = 0; x < p.width; x++) {
+    if (x >= 610 && x < 610 + w && y >= 430 && y < 430 + h) continue
+    p.data.set([bands, bands].reduce((n, b, k) => n + b.filter(v => v <= (k ? y : x)).length, 0) % 2 ? [250, 190, 200, 255] : [255, 255, 255, 255], (y * p.width + x) * 4)
+  }
+  expect(findPanels(p)[0]).toEqual({ x: 610, y: 430, width: w, height: h })
+})
 test('貼られた絵の候補は 4 つまで。境目のない絵、小さな絵では何も返さない', () => {
   const grid = { width: 1500, height: 1500, data: Uint8Array.from({ length: 1500 * 1500 * 4 }, (_, i) => { const x = (i >> 2) % 1500, y = Math.floor((i >> 2) / 1500); return i % 4 === 3 ? 255 : (Math.floor(x / 150) + Math.floor(y / 150)) % 2 * 200 }) }
   expect(findPanels(grid).length).toBe(4)

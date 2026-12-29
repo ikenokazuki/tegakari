@@ -1,5 +1,5 @@
 import type { Signature } from '../src/c2pa'
-import { type Clue, FILL_BLOCK as CELL, FILL_THRESHOLD, LINE_CELL, LINE_THRESHOLD, type Verdict } from '../src/index'
+import { type Clue, FILL_BLOCK as CELL, FILL_THRESHOLD, RIPPLE_THRESHOLD, LINE_CELL, LINE_THRESHOLD, type Verdict } from '../src/index'
 import type { Answer, Ask } from './worker'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -52,7 +52,7 @@ function details({ report: r, signature: s }: Extract<Answer, { report: unknown 
     ['公開の透かし', r.watermark === 'skipped' ? '対象外（長い辺が 2,048 画素を超える画像）' : r.watermark ? `${r.watermark.name}（一致 ${percent(r.watermark.match)}）` : 'なし'],
     ['生成 AI に共通する模様', `${p.found ? { google: 'Google', openai: 'OpenAI' }[p.maker] : 'なし'}（${p.score.toFixed(1)} 点。${p.threshold} 点を超えると「あり」）`],
     ['Grok に多い 16 画素ごとの癖', r.tile ? `${r.tile.found ? 'あり' : 'なし'}（${r.tile.score.toFixed(1)} 点。${r.tile.threshold} 点を超えると「あり」）` : p.found ? '調べていない' : '対象外（縦横比が合わない）'],
-    ['塗りの一致率', r.fill.whole ? `${percent(r.fill.whole.ratio)}（${percent(FILL_THRESHOLD)} を下回ると、ばらつきが多い）` : '調べられる面が少ない'],
+    ['塗りの一致率', r.fill.whole ? `${percent(r.fill.whole.ratio)}（${percent(FILL_THRESHOLD)} を下回ると、ばらつきが多い${r.fill.ripple && r.fill.whole.ratio < FILL_THRESHOLD && r.fill.ripple.ratio <= RIPPLE_THRESHOLD ? '。なだらかに変わる色が多いので、疑わない' : ''}）` : '調べられる面が少ない'],
     ['線の濃さのぶれ', r.line ? `${r.line.jitter.toFixed(1)}（${LINE_THRESHOLD} を超えると、ぶれが多い）` : '調べられる線が少ない'],
     ['平らな面の割合', percent(r.fill.flat)],
   ]

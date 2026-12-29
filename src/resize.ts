@@ -1,6 +1,13 @@
 import type { Pixels } from './fill.js'
 
 export interface Rect { x: number; y: number; width: number; height: number }
+type Size = Pick<Rect, 'width' | 'height'>
+
+/** 大きさ from の画像での範囲を、大きさ to の画像での範囲に直す。端を丸めてから幅を求めるので、画像からはみ出さない */
+export function rescale({ x, y, width, height }: Rect, from: Size, to: Size): Rect {
+  const h = (v: number) => Math.round(v * to.width / from.width), v = (n: number) => Math.round(n * to.height / from.height)
+  return { x: h(x), y: v(y), width: h(x + width) - h(x), height: v(y + height) - v(y) }
+}
 
 function kernel(x: number): number {
   const d = Math.abs(x)

@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util'
 import type { Signature } from './c2pa.js'
 import { decode, DecodeError } from './decode.js'
 import { type Clue, inspect, type Verdict } from './inspect.js'
+import { rescale } from './resize.js'
 import { clean } from './traces.js'
 
 const USAGE = `使い方: tegakari [--flat] [--json] 画像...
@@ -43,9 +44,9 @@ async function signatures(): Promise<((bytes: Uint8Array) => Promise<Signature |
 async function check(file: string, flat: boolean, read: Awaited<ReturnType<typeof signatures>>): Promise<Result> {
   try {
     const bytes = await readFile(file), { pixels, original } = await decode(bytes), signature = await read?.(bytes) ?? null
-    const { verdict, clues, traces } = await inspect(bytes, pixels, { name: basename(file), flat, original, signature }), k = original.width / pixels.width
+    const { verdict, clues, traces } = await inspect(bytes, pixels, { name: basename(file), flat, original, signature })
     /** 範囲を、縮める前の画像での場所に直す */
-    const placed = clues.map(c => ({ ...c, where: c.where && { x: Math.round(c.where.x * k), y: Math.round(c.where.y * k), width: Math.round(c.where.width * k), height: Math.round(c.where.height * k) } }))
+    const placed = clues.map(c => ({ ...c, where: c.where && rescale(c.where, pixels, original) }))
     return { file, verdict, clues: placed, signature: !read && traces.some(t => t.kind === 'c2pa') ? 'skipped' : signature }
   } catch (e) {
     const code = (e as { code?: string }).code

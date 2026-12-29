@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { resize } from '../src/index'
+import { rescale } from '../src/resize'
 
 const solid = (width: number, height: number, color: number[]) => ({ data: new Uint8Array(width * height * 4).map((_, i) => color[i % 4]!), width, height })
 
@@ -23,4 +24,10 @@ test('左右の色と境目の位置が変わらない', () => {
     expect(at(width / 2 - 1)[0]).toBeLessThan(100)
     expect(at(width / 2)[0]).toBeGreaterThan(100)
   }
+})
+test('縮めた画像の範囲を元の画像に戻しても、端からはみ出さない', () => {
+  // 右下の角に接する範囲。x と幅を別々に丸めると、4033 で終わってしまう
+  expect(rescale({ x: 1392, y: 1200, width: 656, height: 336 }, { width: 2048, height: 1536 }, { width: 4032, height: 3024 })).toEqual({ x: 2741, y: 2363, width: 1291, height: 661 })
+  // 細長い画像は、縦と横の縮み方が少し違う
+  expect(rescale({ x: 0, y: 48, width: 96, height: 48 }, { width: 2048, height: 96 }, { width: 10400, height: 485 })).toEqual({ x: 0, y: 243, width: 488, height: 242 })
 })
