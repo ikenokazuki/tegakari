@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test'
-import { checkFill, checkLines, findParts, inspect, type Pixels, type Rect } from '../src/index'
+import { checkLines, inspect, type Pixels, type Rect } from '../src/index'
+import { measureFill } from '../src/fill'
+import { findParts } from '../src/parts'
 import { drawing, paint, placed, wobbly } from './paint'
 
-const parts = (p: Pixels) => findParts(checkFill(p), checkLines(p), p)
+const parts = (p: Pixels) => findParts(measureFill(p), checkLines(p), p)
 const inside = (r: Rect, x: number, y: number, side: number, slack = 48) => r.x >= x - slack && r.y >= y - slack && r.x + r.width <= x + side + slack && r.y + r.height <= y + side + slack
 
 test('紙面の一部に置いた、ばらついた絵の場所が分かる', async () => {
@@ -13,6 +15,7 @@ test('紙面の一部に置いた、ばらついた絵の場所が分かる', as
   const r = await inspect(new Uint8Array(0), p)
   expect(r.clues.map(c => [c.kind, c.strength, c.where])).toEqual([['part', 'check', found[0]!]])
   expect(r.verdict).toBe('check')
+  expect(r.fill).not.toHaveProperty('turns') // 途中の値は、結果に混ぜない
 })
 test('人が描いたような絵を置いても、疑わない', () => expect(parts(placed(drawing(640, 640), 1000, 700))).toEqual([]))
 test('離れた 2 か所は、別々に返す', () => {

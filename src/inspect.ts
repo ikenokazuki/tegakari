@@ -1,5 +1,5 @@
 import type { Signature } from './c2pa.js'
-import { checkFill, CORE_THRESHOLD, FILL_THRESHOLD, type FillResult, FLAT_THRESHOLD, type Pixels, type RGB, RIPPLE_THRESHOLD } from './fill.js'
+import { CORE_THRESHOLD, FILL_THRESHOLD, type FillResult, FLAT_THRESHOLD, measureFill, type Pixels, type RGB, RIPPLE_THRESHOLD } from './fill.js'
 import { checkLines, LINE_THRESHOLD, type LineResult } from './lines.js'
 import { findPattern, type PatternHit, type TemplateSet } from './match.js'
 import { findParts } from './parts.js'
@@ -91,11 +91,11 @@ export async function inspect(bytes: Uint8Array, pixels: Pixels, { name = '', fl
   if (data.length !== width * height * 4 || !data.length) throw new RangeError(`pixels must hold ${width}x${height} RGBA values`)
   const k = MAX_SIDE / Math.max(width, height), small = k < 1 ? resize(pixels, Math.max(1, Math.round(width * k)), Math.max(1, Math.round(height * k))) : pixels
   const file = readName(name), pattern = await findPattern(small, original, templates)
-  const fill = checkFill(small, palette?.colors), line = checkLines(small)
+  const measured = measureFill(small, palette?.colors), { turns, ...fill } = measured, line = checkLines(small)
   const found = {
     traces: [...readTraces(bytes), ...file ? [file] : []],
     watermark: original.width === width && original.height === height ? readWatermark(pixels) : 'skipped' as const,
-    fill, line, parts: findParts(fill, line, small),
+    fill, line, parts: findParts(measured, line, small),
     pattern,
     tile: pattern.found ? null : findTile(small, templates?.tiles),
   }

@@ -1,6 +1,6 @@
 {
   "name": "tegakari",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Signals that an image may be AI-generated: uneven flat colors, embedded metadata, open watermarks, and shared faint patterns. No model, no dependencies. Browser, Bun and Node.",
   "type": "module",
   "license": "MIT",

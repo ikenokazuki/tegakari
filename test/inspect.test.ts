@@ -55,7 +55,7 @@ test('白い紙だけ、極端に小さい画像は判定不能', async () => {
 })
 test('長さの合わない画素は例外', () => expect(look({ data: new Uint8Array(10), width: 4, height: 4 })).rejects.toThrow(RangeError))
 
-const fill = (ratio: number | null, core = .3): FillResult => ({ whole: ratio === null ? null : { ratio, pairs: 99 }, ripple: null, palette: null, flat: 1, core, cols: 0, rows: 0, map: none, turns: none })
+const fill = (ratio: number | null, core = .3): FillResult => ({ whole: ratio === null ? null : { ratio, pairs: 99 }, ripple: null, palette: null, flat: 1, core, cols: 0, rows: 0, map: none })
 const line = (jitter: number): LineResult => ({ jitter, cells: 99, cols: 0, rows: 0, map: none })
 const pattern: PatternHit = { maker: 'google', score: 0, threshold: 5, cropped: false, flipped: false, frame: null, found: false }
 const base: Found = { traces: [], signature: null, watermark: null, fill: fill(1), line: line(0), pattern, tile: null, parts: [], known: true }

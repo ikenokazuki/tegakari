@@ -1,4 +1,4 @@
-import { FILL_BLOCK, type FillResult, RIPPLE_THRESHOLD } from './fill.js'
+import { FILL_BLOCK, type FillMeasure, RIPPLE_THRESHOLD } from './fill.js'
 import { LINE_CELL, type LineResult } from './lines.js'
 import type { Rect } from './resize.js'
 
@@ -11,7 +11,7 @@ const FEW_LINES = 8, FEW_LINES_BAD = .6, TURNS = 80, TURNS_BAD = 2 * RIPPLE_THRE
  * 画像全体の割合では、まわりのそろった面に薄められて分からない。
  * 塗りだけでは商品の写真と区別できないので、必ず線も見る
  */
-export function findParts(fill: FillResult, line: LineResult | null, { width, height }: { width: number; height: number }): Rect[] {
+export function findParts(fill: FillMeasure, line: LineResult | null, { width, height }: { width: number; height: number }): Rect[] {
   if (!line) return []
   const { cols, rows } = line, step = LINE_CELL / FILL_BLOCK
   const pairs = new Uint16Array(cols * rows), back = new Uint16Array(cols * rows)

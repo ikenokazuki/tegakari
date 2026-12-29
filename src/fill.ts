@@ -21,9 +21,9 @@ export interface FillResult {
   rows: number
   /** 区画ごとに 0=調べていない 1=そろっている 2=濁っている */
   map: Uint8Array
-  /** 区画ごとに、その区画を真ん中にした 3 区画の組の数と、そのうち色が行って戻る数 */
-  turns: Uint8Array
 }
+/** turns は、区画ごとに、その区画を真ん中にした 3 区画の組の数と、そのうち色が行って戻る数 */
+export type FillMeasure = FillResult & { turns: Uint8Array }
 
 /** 区画の 1 辺（画素） */
 export const FILL_BLOCK = 12
@@ -45,7 +45,13 @@ const RIPPLE_PAIRS = 40
 const PALETTE_PAIRS = 40
 
 /** 人がソフトで塗った面は隣り合う区画の色が完全に一致し、生成 AI の面は少しずつずれる。その割合を測る */
-export function checkFill({ data, width, height }: Pixels, colors: readonly RGB[] = []): FillResult {
+export function checkFill(pixels: Pixels, colors?: readonly RGB[]): FillResult {
+  const { turns, ...result } = measureFill(pixels, colors)
+  return result
+}
+
+/** checkFill の結果に、findParts が使う途中の値を足したもの */
+export function measureFill({ data, width, height }: Pixels, colors: readonly RGB[] = []): FillMeasure {
   const cols = Math.floor(width / FILL_BLOCK), rows = Math.floor(height / FILL_BLOCK), n = cols * rows
   const color = new Uint8Array(n * 3), flat = new Uint8Array(n)
   const hist = new Uint16Array(256), area = FILL_BLOCK * FILL_BLOCK

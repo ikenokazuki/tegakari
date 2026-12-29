@@ -1,7 +1,6 @@
 export { type Clue, inspect, type Options, type Report, type Verdict } from './inspect.js'
-export * from './fill.js'
+export { checkFill, CORE_THRESHOLD, FILL_BLOCK, FILL_THRESHOLD, FLAT_THRESHOLD, RIPPLE_THRESHOLD, type FillResult, type Pixels, type RGB, type Score } from './fill.js'
 export * from './lines.js'
-export { findParts } from './parts.js'
 export * from './traces.js'
 export * from './watermark.js'
 export { matchPattern, PATTERN_LENGTH, PATTERN_SIZE, readSpectrum } from './pattern.js'
