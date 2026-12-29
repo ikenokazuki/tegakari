@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { checkFill, CORE_THRESHOLD, FILL_THRESHOLD } from '../src/index'
+import { checkFill, CORE_THRESHOLD, FILL_THRESHOLD, RIPPLE_THRESHOLD } from '../src/index'
 import { paint } from './paint'
 
 const wobble = (x: number, y: number) => ((x / 12 | 0) * 7 + (y / 12 | 0) * 13) % 3 // 区画ごとに 0〜2
@@ -16,6 +16,13 @@ test('区画ごとに少しずれる面は境目を下回り、地図が 2 に�
   expect(r.whole!.ratio).toBeLessThan(FILL_THRESHOLD)
   expect(r.core).toBeLessThan(CORE_THRESHOLD)
   expect(r.map).toContain(2)
+})
+test('なだらかに変わる色と、行ったり来たりする色を区別する', () => {
+  const smooth = checkFill(paint(600, 240, x => [150 + Math.floor(x / 12), 200, 100])), back = checkFill(paint(600, 240, (x, y) => [240 + wobble(x, y), 200, 100]))
+  expect(smooth.whole!.ratio).toBeLessThan(FILL_THRESHOLD) // 隣と違うことだけでは、区別できない
+  expect(smooth.ripple).toEqual({ ratio: 0, pairs: 50 * 18 + 48 * 20 })
+  expect(back.ripple!.ratio).toBeGreaterThan(RIPPLE_THRESHOLD)
+  expect(checkFill(paint(60, 60, () => [200, 100, 90])).ripple).toBeNull()
 })
 test('単色の面がなければ判定しない', () => {
   const r = checkFill(paint(240, 240, (x, y) => [(x * 37 + y * 91) % 256, (x * 53) % 256, (y * 71) % 256]))

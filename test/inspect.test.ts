@@ -55,10 +55,11 @@ test('白い紙だけ、極端に小さい画像は判定不能', async () => {
 })
 test('長さの合わない画素は例外', () => expect(look({ data: new Uint8Array(10), width: 4, height: 4 })).rejects.toThrow(RangeError))
 
-const fill = (ratio: number | null, core = .3): FillResult => ({ whole: ratio === null ? null : { ratio, pairs: 99 }, palette: null, flat: 1, core, cols: 0, rows: 0, map: none })
+const fill = (ratio: number | null, core = .3): FillResult => ({ whole: ratio === null ? null : { ratio, pairs: 99 }, ripple: null, palette: null, flat: 1, core, cols: 0, rows: 0, map: none, turns: none })
 const line = (jitter: number): LineResult => ({ jitter, cells: 99, cols: 0, rows: 0, map: none })
 const pattern: PatternHit = { maker: 'google', score: 0, threshold: 5, cropped: false, frame: null, found: false }
-const base: Found = { traces: [], signature: null, watermark: null, fill: fill(1), line: line(0), pattern, tile: null, known: true }
+const base: Found = { traces: [], signature: null, watermark: null, fill: fill(1), line: line(0), pattern, tile: null, parts: [], known: true }
+const area = { x: 0, y: 0, width: 400, height: 400 }
 const label = { kind: 'ai-label', ai: true, text: 'x' } as const
 test.each<[string, Partial<Found>, string, string[]]>([
   ['何もない', {}, 'none', []],
@@ -72,6 +73,11 @@ test.each<[string, Partial<Found>, string, string[]]>([
   ['公開の透かし', { watermark: { name: 'FLUX.2', match: 1 } }, 'evidence', ['watermark']],
   ['透かしは対象外', { watermark: 'skipped' }, 'none', []],
   ['塗りだけ', { fill: fill(.5) }, 'check', ['fill']],
+  ['なだらかに変わる塗りは疑わない', { fill: { ...fill(.5, .01), ripple: { ratio: .05, pairs: 99 } } }, 'none', []],
+  ['行ったり来たりする塗り', { fill: { ...fill(.5), ripple: { ratio: .3, pairs: 99 } } }, 'check', ['fill']],
+  ['一部だけのばらつき', { parts: [area, area] }, 'check', ['part', 'part']],
+  ['全体のばらつきがあれば、一部は出さない', { parts: [area], line: line(9) }, 'check', ['line']],
+  ['平らでない絵の一部は使わない', { known: false, parts: [area], fill: { ...fill(1), flat: .2 } }, 'unknown', []],
   ['塗りと、そろった面がない', { fill: fill(.5, .01) }, 'strong', ['fill']],
   ['そろった面がないだけでは疑わない', { fill: fill(1, .01) }, 'none', []],
   ['線だけ', { line: line(9) }, 'check', ['line']],

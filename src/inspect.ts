@@ -1,7 +1,8 @@
 import type { Signature } from './c2pa.js'
-import { checkFill, CORE_THRESHOLD, FILL_THRESHOLD, type FillResult, FLAT_THRESHOLD, type Pixels, type RGB } from './fill.js'
+import { checkFill, CORE_THRESHOLD, FILL_THRESHOLD, type FillResult, FLAT_THRESHOLD, type Pixels, type RGB, RIPPLE_THRESHOLD } from './fill.js'
 import { checkLines, LINE_THRESHOLD, type LineResult } from './lines.js'
 import { findPattern, type PatternHit, type TemplateSet } from './match.js'
+import { findParts } from './parts.js'
 import { type Rect, resize } from './resize.js'
 import { findTile, type TileHit } from './tile.js'
 import { readName, readTraces, type Trace } from './traces.js'
@@ -11,7 +12,7 @@ import { readWatermark, type Watermark } from './watermark.js'
 export type Verdict = 'evidence' | 'strong' | 'check' | 'none' | 'unknown'
 /** 見つかった手がかり。kind は増えたり減ったりするので、知らない値でも strength と text で扱えるようにしておく */
 export interface Clue {
-  kind: 'record' | 'name' | 'signature' | 'watermark' | 'pattern' | 'tile' | 'fill' | 'line' | 'palette'
+  kind: 'record' | 'name' | 'signature' | 'watermark' | 'pattern' | 'tile' | 'fill' | 'line' | 'part' | 'palette'
   strength: 'evidence' | 'strong' | 'check'
   text: string
   /** 画像の一部だけで見つかったときの、その範囲。塗りと線の場所は、fill.map と line.map にある */
@@ -38,6 +39,8 @@ export interface Report {
   watermark: Watermark | null | 'skipped'
   fill: FillResult
   line: LineResult | null
+  /** 塗りと線の細かいばらつきが集まっている範囲 */
+  parts: Rect[]
   pattern: PatternHit
   /** 升目の癖。縦横比の合う型がないか、pattern が見つかっていれば null */
   tile: TileHit | null
@@ -46,6 +49,7 @@ export interface Report {
 export type Found = Omit<Report, 'verdict' | 'clues'> & Pick<Options, 'signature'> & { known: boolean }
 
 const MAX_SIDE = 2048 // 塗りと線の境目は、長い辺をここまでに縮めて決めた
+const MAX_PARTS = 3
 const MAKERS = { google: 'Google の生成 AI', openai: 'OpenAI の生成 AI', xai: 'xAI の Grok' }
 /** 署名を確かめられた範囲。ここにない状態の署名は、画像と合わないか読めないので、手がかりにしない（記録にある表示は、record で拾う） */
 const SIGNED: Partial<Record<Signature['state'], string>> = {
@@ -55,7 +59,7 @@ const SIGNED: Partial<Record<Signature['state'], string>> = {
 const percent = (v: number) => `${(v * 100).toFixed(1)}%`
 
 /** 調べた結果を手がかりに直す。手がかりを足すときと外すときは、ここだけを直す */
-export function judge({ traces, signature, watermark, pattern, tile, fill, line, known }: Found, paletteThreshold = 0): Pick<Report, 'verdict' | 'clues'> {
+export function judge({ traces, signature, watermark, pattern, tile, fill, line, parts, known }: Found, paletteThreshold = 0): Pick<Report, 'verdict' | 'clues'> {
   const clues: Clue[] = [], add = (kind: Clue['kind'], strength: Clue['strength'], text: string, where: Rect | null = null) => clues.push({ kind, strength, text, where })
   const records = traces.filter(t => t.ai && t.kind !== 'name'), name = traces.find(t => t.kind === 'name')
   if (records.length) add('record', 'evidence', `画像の記録に AI の表示があります: ${records.map(t => t.text).join(' / ')}`)
@@ -68,8 +72,10 @@ export function judge({ traces, signature, watermark, pattern, tile, fill, line,
 
   // 塗りと線は、平らな絵でだけ意味を持つ
   const usable = known || fill.flat >= FLAT_THRESHOLD, strength = known && fill.whole && fill.core < CORE_THRESHOLD ? 'strong' : 'check'
-  if (usable && fill.whole && fill.whole.ratio < FILL_THRESHOLD) add('fill', strength, `同じ色に見える面の色が、細かくばらついています（一致 ${percent(fill.whole.ratio)}、境目 ${percent(FILL_THRESHOLD)}）`)
+  const uneven = fill.whole && fill.whole.ratio < FILL_THRESHOLD && (!fill.ripple || fill.ripple.ratio > RIPPLE_THRESHOLD) ? fill.whole : null
+  if (usable && uneven) add('fill', strength, `同じ色に見える面の色が、細かくばらついています（一致 ${percent(uneven.ratio)}、境目 ${percent(FILL_THRESHOLD)}）`)
   if (usable && line && line.jitter > LINE_THRESHOLD) add('line', strength, `黒い線の濃さが、細かくぶれています（${line.jitter.toFixed(1)}、境目 ${LINE_THRESHOLD}）`)
+  if (usable && !clues.some(c => c.kind === 'fill' || c.kind === 'line')) for (const where of parts.slice(0, MAX_PARTS)) add('part', 'check', '画像の一部に、塗りと線の細かいばらつきが集まっています', where)
   if (fill.palette && fill.palette.ratio < paletteThreshold) add('palette', 'check', `決まった色の面が、細かくばらついています（一致 ${percent(fill.palette.ratio)}、境目 ${percent(paletteThreshold)}）`)
 
   const verdict = (['evidence', 'strong', 'check'] as const).find(s => clues.some(c => c.strength === s))
@@ -85,11 +91,11 @@ export async function inspect(bytes: Uint8Array, pixels: Pixels, { name = '', fl
   if (data.length !== width * height * 4 || !data.length) throw new RangeError(`pixels must hold ${width}x${height} RGBA values`)
   const k = MAX_SIDE / Math.max(width, height), small = k < 1 ? resize(pixels, Math.max(1, Math.round(width * k)), Math.max(1, Math.round(height * k))) : pixels
   const file = readName(name), pattern = await findPattern(small, original, templates)
+  const fill = checkFill(small, palette?.colors), line = checkLines(small)
   const found = {
     traces: [...readTraces(bytes), ...file ? [file] : []],
     watermark: original.width === width && original.height === height ? readWatermark(pixels) : 'skipped' as const,
-    fill: checkFill(small, palette?.colors),
-    line: checkLines(small),
+    fill, line, parts: findParts(fill, line, small),
     pattern,
     tile: pattern.found ? null : findTile(small, templates?.tiles),
   }

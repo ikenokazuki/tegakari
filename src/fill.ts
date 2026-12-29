@@ -9,6 +9,8 @@ export interface Score { ratio: number; pairs: number }
 export interface FillResult {
   /** 画像全体。比べる組が少なければ null */
   whole: Score | null
+  /** 同じ塗りで続く 3 区画のうち、色が上がって下がるか、下がって上がる割合。なだらかに変わる面では小さい。比べる組が少なければ null */
+  ripple: Score | null
   /** 色見本に近い面だけ。色見本がないか、比べる組が少なければ null */
   palette: Score | null
   /** 透明でない区画のうち、単色の区画の割合（白い紙も含む）。写真や質感のある絵では小さい */
@@ -19,12 +21,16 @@ export interface FillResult {
   rows: number
   /** 区画ごとに 0=調べていない 1=そろっている 2=濁っている */
   map: Uint8Array
+  /** 区画ごとに、その区画を真ん中にした 3 区画の組の数と、そのうち色が行って戻る数 */
+  turns: Uint8Array
 }
 
 /** 区画の 1 辺（画素） */
 export const FILL_BLOCK = 12
 /** whole の境目の目安。下回ると、塗りの色がばらついている */
 export const FILL_THRESHOLD = 0.61
+/** ripple の境目の目安。これ以下なら、色のずれはなだらかな変化（グラデーション）によるもの */
+export const RIPPLE_THRESHOLD = 0.1
 /** core の境目の目安。下回ると、同じ色でそろった面がほとんどない */
 export const CORE_THRESHOLD = 0.05
 /** flat の境目の目安。下回ると平らな塗りの絵ではないので、塗りと線の検査は当てにならない。人の写真でも疑わしい値が出る */
@@ -32,8 +38,10 @@ export const FLAT_THRESHOLD = 0.35
 
 const FLAT_RANGE = 8 // 区画の中の色の幅がこれ以下なら単色とみなす
 const SAME_FILL = 6 // 隣の区画との差がこれ以下なら同じ塗りとみなす
+const NEXT_FILL = 3 // 続く 3 区画を比べるときの、隣との差の上限
 const PALETTE_RANGE = 16
 const WHOLE_PAIRS = 20
+const RIPPLE_PAIRS = 40
 const PALETTE_PAIRS = 40
 
 /** 人がソフトで塗った面は隣り合う区画の色が完全に一致し、生成 AI の面は少しずつずれる。その割合を測る */
@@ -98,6 +106,18 @@ export function checkFill({ data, width, height }: Pixels, colors: readonly RGB[
     for (const k of [i, j]) { balance[k]! += same ? 1 : -1; seen[k] = 1 }
   })
 
+  const turns = new Uint8Array(n * 2), ripple = { ratio: 0, pairs: 0 }
+  for (let i = 0; i < n; i++) for (const d of [1, cols]) {
+    const a = i - d, b = i + d
+    if (d === 1 ? i % cols === 0 || i % cols === cols - 1 : a < 0 || b >= n) continue
+    if (!used[a] || !used[i] || !used[b] || difference(a, i) > NEXT_FILL || difference(i, b) > NEXT_FILL) continue
+    const back = [0, 1, 2].some(c => (color[i * 3 + c]! - color[a * 3 + c]!) * (color[b * 3 + c]! - color[i * 3 + c]!) < 0)
+    turns[i * 2]!++
+    ripple.pairs++
+    if (back) { turns[i * 2 + 1]!++; ripple.ratio++ }
+  }
+  ripple.ratio /= ripple.pairs || 1
+
   let usedCount = 0, coreCount = 0
   for (let i = 0; i < n; i++) {
     if (!used[i]) continue
@@ -116,10 +136,12 @@ export function checkFill({ data, width, height }: Pixels, colors: readonly RGB[
 
   return {
     whole: whole.pairs >= WHOLE_PAIRS ? whole : null,
+    ripple: ripple.pairs >= RIPPLE_PAIRS ? ripple : null,
     palette,
     flat: opaque ? flat.reduce((sum, v) => sum + v, 0) / opaque : 0,
     core: usedCount ? coreCount / usedCount : 0,
     cols, rows,
     map: seen.map((s, i) => !s ? 0 : balance[i]! >= 0 ? 1 : 2),
+    turns,
   }
 }

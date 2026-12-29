@@ -1,6 +1,7 @@
 export { type Clue, inspect, type Options, type Report, type Verdict } from './inspect.js'
 export * from './fill.js'
 export * from './lines.js'
+export { findParts } from './parts.js'
 export * from './traces.js'
 export * from './watermark.js'
 export { matchPattern, PATTERN_LENGTH, PATTERN_SIZE, readSpectrum } from './pattern.js'
