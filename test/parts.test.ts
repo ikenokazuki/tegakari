@@ -1,13 +1,7 @@
 import { expect, test } from 'bun:test'
 import { checkFill, checkLines, findParts, inspect, type Pixels, type Rect } from '../src/index'
-import { drawing, paint, wobbly } from './paint'
+import { drawing, paint, placed, wobbly } from './paint'
 
-/** 人が描いたような大きな紙面の、決まった場所に別の絵を置く */
-function placed(art: Pixels, x: number, y: number): Pixels {
-  const page = drawing(1800, 1500)
-  for (let row = 0; row < art.height; row++) page.data.set(art.data.subarray(row * art.width * 4, (row + 1) * art.width * 4), ((y + row) * page.width + x) * 4)
-  return page
-}
 const parts = (p: Pixels) => findParts(checkFill(p), checkLines(p), p)
 const inside = (r: Rect, x: number, y: number, side: number, slack = 48) => r.x >= x - slack && r.y >= y - slack && r.x + r.width <= x + side + slack && r.y + r.height <= y + side + slack
 

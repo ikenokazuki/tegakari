@@ -15,7 +15,7 @@ export interface Clue {
   kind: 'record' | 'name' | 'signature' | 'watermark' | 'pattern' | 'tile' | 'fill' | 'line' | 'part' | 'palette'
   strength: 'evidence' | 'strong' | 'check'
   text: string
-  /** 画像の一部だけで見つかったときの、その範囲。塗りと線の場所は、fill.map と line.map にある */
+  /** 画像の一部だけで見つかったときの、その範囲。塗りと線の細かい場所は、fill.map と line.map にある */
   where: Rect | null
 }
 export interface Options {
@@ -66,7 +66,7 @@ export function judge({ traces, signature, watermark, pattern, tile, fill, line,
   const signed = signature?.ai && SIGNED[signature.state]
   if (signed) add('signature', 'evidence', `署名つきの記録に AI の表示があります（${signed}）`)
   if (watermark && watermark !== 'skipped') add('watermark', 'evidence', `${watermark.name} の公開の透かしと ${percent(watermark.match)} 一致します`)
-  if (pattern.found) add('pattern', 'strong', `${MAKERS[pattern.maker]} の画像に共通する模様があります（${pattern.score.toFixed(1)} 点、境目 ${pattern.threshold} 点）`, pattern.frame)
+  if (pattern.found) add('pattern', 'strong', `${MAKERS[pattern.maker]} の画像に共通する模様があります（${pattern.score.toFixed(1)} 点、境目 ${pattern.threshold} 点${pattern.flipped ? '。左右を反転した向き' : ''}）`, pattern.frame)
   if (tile?.found) add('tile', 'check', `${MAKERS[tile.maker]} の画像に多い、16 画素ごとの細かいくり返しがあります（${tile.score.toFixed(1)} 点、境目 ${tile.threshold} 点）`)
   if (name) add('name', 'strong', `ファイル名が、${name.text} の付ける名前の形です`)
 

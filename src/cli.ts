@@ -43,8 +43,10 @@ async function signatures(): Promise<((bytes: Uint8Array) => Promise<Signature |
 async function check(file: string, flat: boolean, read: Awaited<ReturnType<typeof signatures>>): Promise<Result> {
   try {
     const bytes = await readFile(file), { pixels, original } = await decode(bytes), signature = await read?.(bytes) ?? null
-    const { verdict, clues, traces } = await inspect(bytes, pixels, { name: basename(file), flat, original, signature })
-    return { file, verdict, clues, signature: !read && traces.some(t => t.kind === 'c2pa') ? 'skipped' : signature }
+    const { verdict, clues, traces } = await inspect(bytes, pixels, { name: basename(file), flat, original, signature }), k = original.width / pixels.width
+    /** 範囲を、縮める前の画像での場所に直す */
+    const placed = clues.map(c => ({ ...c, where: c.where && { x: Math.round(c.where.x * k), y: Math.round(c.where.y * k), width: Math.round(c.where.width * k), height: Math.round(c.where.height * k) } }))
+    return { file, verdict, clues: placed, signature: !read && traces.some(t => t.kind === 'c2pa') ? 'skipped' : signature }
   } catch (e) {
     const code = (e as { code?: string }).code
     if (code === 'ERR_MODULE_NOT_FOUND') throw new Error('Node.js では sharp が必要です: npm install sharp')
@@ -62,7 +64,7 @@ else if (!args?.positionals.length) {
   for (const file of args.positionals) {
     const r = await check(file, flat, read)
     results.push(r)
-    if (!json) console.log('error' in r ? `${clean(file)}: ${r.error}` : [`${clean(file)}: ${TITLES[r.verdict]}`, ...r.clues.map(c => `  - ${c.text}`), ...r.signature === 'skipped' ? [SKIPPED] : []].join('\n'))
+    if (!json) console.log('error' in r ? `${clean(file)}: ${r.error}` : [`${clean(file)}: ${TITLES[r.verdict]}`, ...r.clues.map(c => `  - ${c.text}${c.where ? `（左から ${c.where.x}、上から ${c.where.y} 画素の所の、${c.where.width}×${c.where.height} 画素）` : ''}`), ...r.signature === 'skipped' ? [SKIPPED] : []].join('\n'))
   }
   if (json) console.log(JSON.stringify(results, null, 2))
   process.exitCode = results.some(r => 'error' in r) ? 2 : results.some(r => 'clues' in r && r.clues.length) ? 1 : 0

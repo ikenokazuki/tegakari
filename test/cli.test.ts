@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { $ } from 'bun'
 import { fixtures, toPng, withText } from './images'
-import { drawing } from './paint'
+import { drawing, placed, wobbly } from './paint'
 
 const dir = await mkdtemp(`${tmpdir()}/cli-`)
 afterAll(() => rm(dir, { recursive: true }))
@@ -26,6 +26,15 @@ test('手がかりがあれば 1。理由を出す', async () => {
   expect(r.code).toBe(1)
   expect(r.out).toMatch(/label\.png: 証拠あり\n.*trainedAlgorithmicMedia/)
   expect(r.out).toMatch(/2026\.png: 強い疑い\n.*ChatGPT/)
+})
+test('画像の一部で見つかったら、元の画像での場所も出す', async () => {
+  await Bun.write(`${dir}/part.png`, toPng(placed(wobbly(1000, 1000), 1400, 1300, drawing(2560, 2400))))
+  const r = await run('part.png'), [, x, y, w, h] = /要確認\n  - .*（左から (\d+)、上から (\d+) 画素の所の、(\d+)×(\d+) 画素）/.exec(r.out)!.map(Number) as number[]
+  expect(r.code).toBe(1)
+  expect(x!).toBeGreaterThan(1340)
+  expect(y!).toBeGreaterThan(1240)
+  expect(x! + w!).toBeLessThan(2460)
+  expect(y! + h!).toBeLessThanOrEqual(2400)
 })
 test('--json は、読めなかった画像も含めて 1 つの配列で返す', async () => {
   const r = await run('--json', 'broken.png', 'missing.png', `${fixtures('c2pa').find(f => f.endsWith('google.png'))}`), list = JSON.parse(r.out)

@@ -95,6 +95,10 @@ test.each<[string, Partial<Found>, string, string[]]>([
   const r = judge({ ...base, ...part })
   expect([r.verdict as string, r.clues.map(c => c.kind as string)]).toEqual([verdict, kinds])
 })
+test('左右を反転した向きで見つかった模様は、理由にそう書く', () => {
+  const text = (flipped: boolean) => judge({ ...base, pattern: { ...pattern, score: 9, found: true, flipped } }).clues[0]!.text
+  expect([text(false).includes('反転'), text(true).includes('反転')]).toEqual([false, true])
+})
 test('色見本に近い面だけがばらつく', () => {
   const near = (ratio: number, whole: number | null = 1) => ({ ...base, fill: { ...fill(whole), palette: { ratio, pairs: 99 } } })
   expect(judge(near(.7), .75).clues.map(c => c.kind)).toEqual(['palette'])

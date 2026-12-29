@@ -33,3 +33,9 @@ export function wobbly(width = 1024, height = 1024): Pixels {
   }
   return p
 }
+
+/** 人が描いたような大きな紙面の、決まった場所に別の絵を置く */
+export function placed(art: Pixels, x: number, y: number, page = drawing(1800, 1500)): Pixels {
+  for (let row = 0; row < art.height; row++) page.data.set(art.data.subarray(row * art.width * 4, (row + 1) * art.width * 4), ((y + row) * page.width + x) * 4)
+  return page
+}
