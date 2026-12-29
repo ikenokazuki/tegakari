@@ -71,10 +71,13 @@ export function judge({ traces, signature, watermark, pattern, tile, fill, line,
   if (name) add('name', 'strong', `ファイル名が、${name.text} の付ける名前の形です`)
 
   // 塗りと線は、平らな絵でだけ意味を持つ
-  const usable = known || fill.flat >= FLAT_THRESHOLD, strength = known && fill.whole && fill.core < CORE_THRESHOLD ? 'strong' : 'check'
+  const usable = known || fill.flat >= FLAT_THRESHOLD
   const uneven = fill.whole && fill.whole.ratio < FILL_THRESHOLD && (!fill.ripple || fill.ripple.ratio > RIPPLE_THRESHOLD) ? fill.whole : null
+  const shaky = line && line.jitter > LINE_THRESHOLD ? line : null
+  // 平らな面が少ない画像では、片方だけのばらつきは、人が作った商品の画像にも多い
+  const strength = known && fill.whole && fill.core < CORE_THRESHOLD && (fill.flat >= FLAT_THRESHOLD || uneven && shaky) ? 'strong' : 'check'
   if (usable && uneven) add('fill', strength, `同じ色に見える面の色が、細かくばらついています（一致 ${percent(uneven.ratio)}、境目 ${percent(FILL_THRESHOLD)}）`)
-  if (usable && line && line.jitter > LINE_THRESHOLD) add('line', strength, `黒い線の濃さが、細かくぶれています（${line.jitter.toFixed(1)}、境目 ${LINE_THRESHOLD}）`)
+  if (usable && shaky) add('line', strength, `黒い線の濃さが、細かくぶれています（${shaky.jitter.toFixed(1)}、境目 ${LINE_THRESHOLD}）`)
   if (usable && !clues.some(c => c.kind === 'fill' || c.kind === 'line')) for (const where of parts.slice(0, MAX_PARTS)) add('part', 'check', '画像の一部に、塗りと線の細かいばらつきが集まっています', where)
   if (fill.palette && fill.palette.ratio < paletteThreshold) add('palette', 'check', `決まった色の面が、細かくばらついています（一致 ${percent(fill.palette.ratio)}、境目 ${percent(paletteThreshold)}）`)
 
