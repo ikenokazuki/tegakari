@@ -82,6 +82,8 @@ test.each<[string, typeof answer]>([
   ['癖の型の大きさが、とても大きい', json(m => { m.tiles[0]!.sizes = [[90000, 90000]] })],
   ['癖の型の大きさが、小さすぎる', json(m => { m.tiles[0]!.sizes = [[40, 40]] })],
   ['癖の型の境目が文字', json(m => { m.tiles[0]!.threshold = '5' })],
+  ['癖の型の、切り抜きの境目が文字', json(m => { m.tiles[0]!.crop = '5' })],
+  ['癖の型の、切り抜きの境目が 0', json(m => { m.tiles[0]!.crop = 0 })],
   ['ハッシュが違う', json(m => { m.sha256 = 'a'.repeat(64) })],
   ['中身が途中で切れた', body(b => b.subarray(0, 5000))],
   ['中身が 1 か所違う', body(b => { const raw = Bun.gunzipSync(b); raw[9]! ^= 1; return Bun.gzipSync(raw) })],

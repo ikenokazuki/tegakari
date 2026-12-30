@@ -18,7 +18,7 @@ function mark(p: Pixels, { weights }: Pick<Tile, 'weights'>, strength = 3): Pixe
   }
   return { ...p, data }
 }
-const [w, h] = TILES[0]!.sizes[0]!, plain = resize(drawing(), w, h)
+const [w, h] = TILES[0]!.sizes[0]!, plain = resize(drawing(), w, h), { crop: _crop, ...fixed } = TILES[0]!
 
 test.each(TILES.map(t => [t.name, t] as const))('%s の癖を重ねた絵で見つかる。縮めても見つかる', (_, tile) => {
   const [w, h] = tile.sizes[0]!, marked = mark(resize(drawing(), w, h), tile)
@@ -30,9 +30,25 @@ test('癖のない絵と、位置のずれた癖では見つからない', () =>
   const marked = mark(plain, TILES[0]!)
   expect(findTile(resize(crop(marked, 5, 3, w - 40, h - 40), w, h))!.found).toBe(false)
 })
-test('縦横比の合う大きさがなければ、調べない', () => {
-  expect(findTile(resize(plain, 1000, 700), TILES.slice(0, 1))).toBeNull()
+test('縦横比の合う大きさがなく、切り抜きも探さない型だけなら、調べない', () => {
+  expect(findTile(resize(plain, 1000, 700), [fixed])).toBeNull()
   expect(findTile(resize(plain, 200, 200))).toBeNull() // 小さすぎる
+})
+test('crop のある型は、切り抜いた画像でも、升目の位置を探して見つける。境目は crop', () => {
+  const cut = crop(mark(plain, TILES[0]!), 37, 21, 700, 515)
+  expect(findTile(cut)).toMatchObject({ maker: 'xai', found: true, threshold: TILES[0]!.crop })
+  expect(findTile(cut, [fixed])).toBeNull()
+  expect(findTile(crop(plain, 37, 21, 700, 515))!.found).toBe(false)
+})
+test('1.5K と 2K の、横長と縦長の比率をすべて調べる', () => {
+  const ratios = [[1, 1], [4, 3], [3, 2], [16, 9], [2, 1], [19.5, 9], [20, 9], [21, 9], [5, 2]].flatMap(([a, b]) => [a! / b!, b! / a!])
+  for (const name of ['grok-2', 'grok-2k']) {
+    const sizes = TILES.filter(t => t.name === name || t.name === `${name}-wide`).flatMap(t => t.sizes)
+    for (const r of ratios) expect(sizes.some(([w, h]) => w % 16 === 0 && h % 16 === 0 && Math.abs(w / h / r - 1) < .005)).toBe(true)
+  }
+})
+test('配った版の 0.3.0 も読める形にする。0.3.0 は、大きさが 10 個を超える型を受け取らない', () => {
+  for (const t of TILES) expect(t.sizes.length).toBeLessThanOrEqual(10)
 })
 test('人の絵では見つからない', async () => {
   for (const f of fixtures('human').slice(0, 20)) {

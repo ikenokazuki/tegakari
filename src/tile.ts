@@ -3,7 +3,10 @@ import type { Pixels } from './fill.js'
 import { type Plane, residual } from './pattern.js'
 import { resample } from './resize.js'
 
-/** weights は、readTile が返す値に掛ける重み。sizes は、この癖を持つ生成 AI が出す画像の大きさ */
+/**
+ * weights は、readTiles が返す値に掛ける重み。sizes は、この癖を持つ生成 AI が出す画像の大きさ。
+ * crop があれば、切り抜いた画像でも升目の位置を探す。256 通りから最高の点を選ぶので、threshold より高い境目を使う
+ */
 export type Tile = (typeof tiles)[number]
 export interface TileHit { maker: Tile['maker']; score: number; threshold: number; found: boolean }
 /** 型の並び */
@@ -25,7 +28,7 @@ const SAME = .012 // 縦横比の違いを、ここまで許す
 
 /** 外から届いた型が、使える形か。大きさは、測るのに使うメモリーを抑えるために限る */
 export const isTile = (t: Tile): boolean => t.maker === 'xai' && typeof t.name === 'string' && Number.isFinite(t.threshold) && t.threshold > 0
-  && Array.isArray(t.sizes) && t.sizes.length <= 10 && t.sizes.every(v => Array.isArray(v) && v.length === 2 && v.every(n => Number.isInteger(n) && n >= MIN_SIDE && n <= 4096))
+  && (t.crop === undefined || Number.isFinite(t.crop) && t.crop > 0) && Array.isArray(t.sizes) && t.sizes.length <= 10 && t.sizes.every(v => Array.isArray(v) && v.length === 2 && v.every(n => Number.isInteger(n) && n >= MIN_SIDE && n <= 4096))
   && Array.isArray(t.weights) && t.weights.length === TILE_LENGTH && t.weights.every(Number.isFinite)
 
 /** 明るさ。色は使わない。色を半分の細かさで持つ JPEG では、色に 16 画素ごとの波が出る。透明な部分は白と混ぜる */
@@ -81,22 +84,42 @@ export function readTiles(pixels: Pixels, sizes: Iterable<readonly [width: numbe
   return out
 }
 
-/** 測った波を、型と比べる。縦横比の合う型がなければ null */
-export function matchTiles(waves: ReadonlyMap<string, Float32Array>, tiles: readonly Tile[] = TILES): TileHit | null {
+/** 波が 1 画素ずれるごとに進む角度は、縦と横の波の数で決まる。256 通りの位置の点のうち、いちばん高いもの */
+function bestShift(x: Float32Array, weights: readonly number[]): number {
+  let best = -Infinity
+  for (let at = 0; at < CELL * CELL; at++) {
+    let sum = 0
+    for (let i = 0; i < WAVES.length; i++) {
+      const [ky, kx] = WAVES[i]!, k = ky * (at >> 4) + kx * (at & 15), c = COS[k & 15]!, s = COS[k - 4 & 15]!, a = x[i * 2]!, b = x[i * 2 + 1]!
+      sum += (a * c - b * s) * weights[i * 2]! + (a * s + b * c) * weights[i * 2 + 1]!
+    }
+    if (sum > best) best = sum
+  }
+  return best
+}
+
+/** 測った波を、型と比べる。own は、画像をそのままの大きさで測った波。どの型とも比べられなければ null */
+export function matchTiles(waves: ReadonlyMap<string, Float32Array>, tiles: readonly Tile[] = TILES, own?: Float32Array): TileHit | null {
   let best: TileHit | null = null
-  for (const { maker, sizes, weights, threshold } of tiles) for (const [w, h] of sizes) {
-    const x = waves.get(`${w}x${h}`)
-    if (!x) continue
-    let sum = 0, power = 0
-    for (let i = 0; i < TILE_LENGTH; i++) { sum += x[i]! * weights[i]!; power += x[i]! ** 2 }
-    const score = sum / Math.max(1, Math.sqrt(power / TILE_LENGTH) / USUAL)
+  const add = (maker: Tile['maker'], x: Float32Array, sum: number, threshold: number) => {
+    const score = sum / Math.max(1, Math.sqrt(x.reduce((power, v) => power + v * v, 0) / TILE_LENGTH) / USUAL)
     if (!best || score - threshold > best.score - best.threshold) best = { maker, score, threshold, found: score >= threshold }
+  }
+  for (const { maker, sizes, weights, threshold, crop } of tiles) {
+    for (const [w, h] of sizes) {
+      const x = waves.get(`${w}x${h}`)
+      if (x) add(maker, x, x.reduce((sum, v, i) => sum + v * weights[i]!, 0), threshold)
+    }
+    if (crop && own) add(maker, own, bestShift(own, weights), crop)
   }
   return best
 }
 
 /**
- * 16 画素の升目ごとにくり返す、生成 AI の描き方の癖を探す。切り抜いた画像では見つからない。
- * 縦横比の合う型がなければ null
+ * 16 画素の升目ごとにくり返す、生成 AI の描き方の癖を探す。切り抜いた画像は、型に crop があり、拡大も縮小もしていないときだけ見つかる。
+ * どの型とも比べられなければ null
  */
-export const findTile = (pixels: Pixels, tiles: readonly Tile[] = TILES): TileHit | null => matchTiles(readTiles(pixels, tiles.flatMap(t => t.sizes)), tiles)
+export function findTile(pixels: Pixels, tiles: readonly Tile[] = TILES): TileHit | null {
+  const own = [pixels.width, pixels.height] as const, waves = readTiles(pixels, [...tiles.flatMap(t => t.sizes), ...tiles.some(t => t.crop) ? [own] : []])
+  return matchTiles(waves, tiles, waves.get(own.join('x')))
+}
