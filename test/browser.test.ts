@@ -43,8 +43,8 @@ async function put(name: string) {
     input.dispatchEvent(new Event('change'))
     while (!['done', 'failed'].includes(document.body.dataset.state)) await new Promise(r => setTimeout(r, 50))
     const text = s => document.querySelector(s).innerText
-    return JSON.stringify({ verdict: document.querySelector('#verdict').className, clues: [...document.querySelectorAll('#clues li')].map(v => v.innerText), status: text('#status'), details: text('#details'), wide: document.documentElement.scrollWidth > innerWidth })
-  })()`)) as { verdict: string; clues: string[]; status: string; details: string; wide: boolean }
+    return JSON.stringify({ verdict: document.querySelector('#verdict').className, title: document.querySelector('#verdict h2')?.innerText, legend: [...document.querySelectorAll('#legend > div')].map(v => v.innerText), now: [...document.querySelectorAll('#legend [aria-current=true]')].map(v => [v.className, v.innerText]), clues: [...document.querySelectorAll('#clues li')].map(v => v.innerText), status: text('#status'), details: text('#details'), wide: document.documentElement.scrollWidth > innerWidth })
+  })()`)) as { verdict: string; title?: string; legend: string[]; now: [string, string][]; clues: string[]; status: string; details: string; wide: boolean }
 }
 
 test('ブラウザでも Bun と同じ判定になり、画像を外へ送らない', async () => {
@@ -54,6 +54,9 @@ test('ブラウザでも Bun と同じ判定になり、画像を外へ送らな
     const b = files[name]!, { pixels, original } = await decode(b), here = await inspect(b, pixels, { name, original, signature: await read(b) }), there = await put(name)
     expect([name, there.verdict, there.clues.length]).toEqual([name, here.verdict, here.clues.length])
     seen.push(there.verdict)
+    // 結果の見かたでは、今の結果の行だけに印が付く
+    expect(there.now.map(([level]) => level)).toEqual([there.verdict])
+    expect(there.now[0]![1]).toStartWith(`${there.title}（今の結果）`)
     if (name === 'signed.png') expect(there.details).toContain('Google LLC')
     if (name.startsWith('ChatGPT')) expect(there.details).toMatch(/^記録\s+なし\s/) // ファイル名は、画像の中の記録ではない
     expect(there.wide).toBe(false)
@@ -64,6 +67,15 @@ test('ブラウザでも Bun と同じ判定になり、画像を外へ送らな
   const probe = `addEventListener('securitypolicyviolation', e => done(e.effectiveDirective)); fetch('https://example.com/', { mode: 'no-cors' }).then(() => done('sent'), () => {})`
   expect(await view.evaluate<string>(`new Promise(done => { ${probe} })`)).toBe('connect-src')
   expect(await view.evaluate<string>(`new Promise(done => { new Worker(URL.createObjectURL(new Blob([${JSON.stringify(`const done = v => postMessage(v); ${probe}`)}]))).onmessage = e => done(e.data) })`)).toBe('connect-src')
+})
+test('結果の見かたは 5 段階を並べ、割合は README の表と合う', async () => {
+  const { legend } = await put('plain.png'), readme = await Bun.file(`${import.meta.dir}/../README.md`).text()
+  expect(legend.map(v => v.split(/[\n（]/)[0]!.trim())).toEqual(['AI 使用の証拠あり', '強い疑い', '要確認', '手がかりなし', '判定不能'])
+  const table = [...readme.split('## 人の作品を疑う割合')[1]!.split('\n## ')[0]!.matchAll(/^\| .*?(\d+) 枚.* \| (\d+) \|$/gm)]
+  expect(table).toHaveLength(4)
+  const [all, hit] = table.reduce(([a, h], row) => [a + +row[1]!, h + +row[2]!], [0, 0]), [, some, none] = readme.match(/模様は、人の画像 (\d+) 枚で (\d+) 枚/)!
+  expect(legend[1]).toContain(`${some} 枚で ${none} 枚`)
+  expect(legend[2]).toContain(`${all} 枚のうち ${hit} 枚`)
 })
 test('画像の一部だけで見つかったときは、その範囲を切り出して見せる', async () => {
   const art = await pixels(files['google.jpg']!)

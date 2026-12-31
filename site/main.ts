@@ -3,12 +3,18 @@ import { type Clue, FILL_BLOCK as CELL, FILL_THRESHOLD, RIPPLE_THRESHOLD, LINE_C
 import type { Answer, Ask } from './worker'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
-const VERDICTS: Record<Verdict, [string, string]> = {
-  evidence: ['AI 使用の証拠あり', '画像に、AI を示す記録か透かしが残っています。'],
-  strong: ['強い疑い', '生成 AI の画像に多い特徴があります。元のデータを確かめてください。'],
-  check: ['要確認', '生成 AI の絵に多い、細かなばらつきがあります。人が描いた絵でも出ることがあります。'],
-  none: ['手がかりなし', 'AI の手がかりは見つかりませんでした。AI を使っていない証明にはなりません。'],
-  unknown: ['判定不能', '記録も模様もなく、塗りと線からも調べられない画像です。写真や、グラデーションの多い絵では、この結果が普通です。'],
+/** 強い順。guide は、結果の見かたに並べる説明 */
+const VERDICTS: Record<Verdict, [title: string, text: string, guide: string]> = {
+  evidence: ['AI 使用の証拠あり', '画像に、AI を示す記録か透かしが残っています。',
+    'AI を使ったことを示す記録、署名、公開の透かしのどれかが、画像に残っています。画像の一部だけに使った場合も含みます。署名のない記録は、誰でも書き込めます。'],
+  strong: ['強い疑い', '生成 AI の画像に多い特徴があります。元のデータを確かめてください。',
+    'Google と OpenAI の画像に共通する模様か、生成 AI が付けるファイル名の形があります。模様は、人が作った画像では 487 枚で 0 枚でした。ファイル名は、誰でも変えられます。\n平らな塗りの絵だと指定すると、塗りと線のばらつきでも出ることがあり、写真や筆の跡を残した絵では、人の作品でもよく出ます。'],
+  check: ['要確認', '生成 AI の画像に多い、細かな特徴があります。人が作った画像でも出ることがあります。',
+    '塗りや線の細かなばらつきか、Grok の画像に多い細かいくり返しがあります。平らな塗りだと指定せずに調べても、人が作った画像 374 枚のうち 28 枚で出ました。'],
+  none: ['手がかりなし', 'AI の手がかりは見つかりませんでした。AI を使っていない証明にはなりません。',
+    '記録、模様、塗りと線のどれにも、手がかりがありません。保存し直しなどで消えることもあるので、AI を使っていない証明にはなりません。'],
+  unknown: ['判定不能', '記録も模様もなく、塗りと線でも判断できない画像です。写真や、筆の跡を残した絵では、この結果が普通です。',
+    '記録と模様に手がかりがなく、塗りと線では判断できません。写真や、筆の跡を残した絵に多い結果です。AI を使っていない証明にはなりません。'],
 }
 const ERRORS: Record<Extract<Answer, { error: unknown }>['error'], string> = {
   unsupported: 'JPEG、PNG、WebP の画像を入れてください', truncated: '画像が途中で切れています', 'too-large': '画像が大きすぎます（5,000 万画素まで）', unreadable: '画像を読めませんでした',
@@ -43,6 +49,11 @@ const say = (text: string, state: 'busy' | 'done' | 'failed') => {
   document.body.dataset.state = state
 }
 const element = (tag: string, text: string) => Object.assign(document.createElement(tag), { textContent: text })
+const row = (name: string, value: string) => {
+  const both = document.createElement('div')
+  both.append(element('dt', name), element('dd', value))
+  return both
+}
 
 function details({ report: r, signature: s }: Extract<Answer, { report: unknown }>): [string, string][] {
   const percent = (v: number) => `${(v * 100).toFixed(1)}%`, p = r.pattern
@@ -116,11 +127,13 @@ async function check(file: File) {
   $('verdict').className = verdict
   $('verdict').replaceChildren(element('h2', title), element('p', text))
   $('clues').replaceChildren(...clues.map(c => clue(image, answer.width, c)))
-  $('details').replaceChildren(...details(answer).map(([name, value]) => {
-    const row = document.createElement('div')
-    row.append(element('dt', name), element('dd', value))
-    return row
+  $('legend').replaceChildren(...Object.entries(VERDICTS).map(([key, [name, , guide]]) => {
+    const now = key === verdict, line = row(now ? `${name}（今の結果）` : name, guide)
+    line.className = key
+    line.setAttribute('aria-current', String(now))
+    return line
   }))
+  $('details').replaceChildren(...details(answer).map(v => row(...v)))
   draw(image, answer)
   $('result').hidden = false
   say('', 'done')

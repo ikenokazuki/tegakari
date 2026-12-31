@@ -41,6 +41,7 @@
   dl > div { display: grid; grid-template-columns: 11em 1fr; gap: 4px 16px; padding: 10px 16px; border-top: 1px solid var(--line); }
   dl > div:first-child { border-top: 0; }
   dt { font-weight: 600; } dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+  #clues + h2 { margin-top: 20px; } #legend { overflow: hidden; } #legend > div { border-left-style: solid; border-left-width: 8px; border-top-color: var(--line); } #legend > :not([aria-current=true]) { background: none; }
   aside { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line); font-size: .9375rem; }
   aside ul { margin: 0 0 12px; padding-left: 1.3em; } a { color: var(--accent); }
   @media (max-width: 560px) { dl > div { grid-template-columns: 1fr; } }
@@ -59,6 +60,8 @@
   <section id="result" hidden>
     <div id="verdict"></div>
     <ul id="clues"></ul>
+    <h2>結果の見かた</h2>
+    <dl id="legend"></dl>
     <div class="pictures">
       <figure><img id="original" alt="調べた画像"><figcaption>調べた画像</figcaption></figure>
       <figure><canvas id="map" role="img" aria-label="塗りと線の地図"></canvas>
