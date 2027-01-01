@@ -40,15 +40,15 @@ function fft(re: Float64Array, im: Float64Array): void {
   }
 }
 
-/** 1 画素 1 バイトの並び */
+/** 1 画素に値が 1 つの並び */
 export interface Plane { data: ArrayLike<number>; width: number; height: number }
 
-/** 照合に使う緑だけを取り出す。透明な部分は白と混ぜる */
-export function green({ data, width, height }: Pixels, { x, y, width: w, height: h }: Rect = { x: 0, y: 0, width, height }): Plane {
-  const out = new Uint8Array(w * h)
+/** 明るさ。色は使わない。JPEG と WebP は色味を粗く保存するので、色には、弱い模様を隠す乱れや、16 画素ごとの波が出る。透明な部分は白と混ぜる */
+export function brightness({ data, width, height }: Pixels, { x, y, width: w, height: h }: Rect = { x: 0, y: 0, width, height }): Plane {
+  const out = new Float32Array(w * h)
   for (let row = 0, to = 0; row < h; row++) for (let i = ((y + row) * width + x) * 4, k = 0; k < w; k++, i += 4) {
-    const alpha = data[i + 3]!
-    out[to++] = alpha === 255 ? data[i + 1]! : Math.floor((data[i + 1]! * alpha + 255 * (255 - alpha)) / 255)
+    const alpha = data[i + 3]! / 255
+    out[to++] = (data[i]! * .299 + data[i + 1]! * .587 + data[i + 2]! * .114) * alpha + 255 * (1 - alpha)
   }
   return { data: out, width: w, height: h }
 }
@@ -77,7 +77,7 @@ export function residual({ data, width, height }: Plane, toWidth: number, toHeig
 }
 
 /** 画像に含まれる細かい波を、周りの波との強さの比にして返す。幅か高さが 1024 より小さければ、足りない分は差のない面とみなす */
-export const readSpectrum = (p: Pixels): Float32Array => spectrumOf(green(p))
+export const readSpectrum = (p: Pixels): Float32Array => spectrumOf(brightness(p))
 
 export function spectrumOf(p: Plane): Float32Array {
   if (p.width > N || p.height > N) throw new RangeError(`image must be at most ${N}x${N}`)

@@ -68,6 +68,16 @@ test('ざらつきの強い面が大半でも、静かな面の模様で見つ�
   })
   expect(at(p)).toBeGreaterThan(6) // 試作では 9.8。周りのばらつきで割らないと 2.0
 })
+test('色味だけの乱れには、模様が埋もれない', () => {
+  // JPEG と WebP は色味を粗く保存するので、圧縮した画像では色味が乱れる。明るさが変わらない向きに、赤と緑を動かす
+  let seed = 3
+  const gray = make(.03), p = paint(1024, 1024, (x, y) => {
+    seed = Math.imul(seed, 48271) % 2147483647
+    const v = gray.data[(y * 1024 + x) * 4]!, n = (seed >>> 8) % 41 - 20
+    return [Math.round(v - n * .587 / .299), v + n, v]
+  })
+  expect(at(p)).toBeGreaterThan(15) // 緑だけを使うと 4.7
+})
 test('単色は 0', () => expect(at(paint(1024, 1024, () => [200, 200, 200]))).toBe(0))
 test('大きすぎれば例外', () => expect(() => readSpectrum(paint(1025, 10, () => [0, 0, 0]))).toThrow(RangeError))
 test('型の長さが違えば例外', () => expect(() => matchPattern(new Float32Array(PATTERN_LENGTH), new Int8Array(3))).toThrow(RangeError))

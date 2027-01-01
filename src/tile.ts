@@ -1,6 +1,6 @@
 import tiles from '../data/tiles.js'
 import type { Pixels } from './fill.js'
-import { type Plane, residual } from './pattern.js'
+import { brightness, type Plane, residual } from './pattern.js'
 import { resample } from './resize.js'
 
 /**
@@ -30,16 +30,6 @@ const SAME = .012 // 縦横比の違いを、ここまで許す
 export const isTile = (t: Tile): boolean => t.maker === 'xai' && typeof t.name === 'string' && Number.isFinite(t.threshold) && t.threshold > 0
   && (t.crop === undefined || Number.isFinite(t.crop) && t.crop > 0) && Array.isArray(t.sizes) && t.sizes.length <= 10 && t.sizes.every(v => Array.isArray(v) && v.length === 2 && v.every(n => Number.isInteger(n) && n >= MIN_SIDE && n <= 4096))
   && Array.isArray(t.weights) && t.weights.length === TILE_LENGTH && t.weights.every(Number.isFinite)
-
-/** 明るさ。色は使わない。色を半分の細かさで持つ JPEG では、色に 16 画素ごとの波が出る。透明な部分は白と混ぜる */
-function brightness({ data, width, height }: Pixels): Plane {
-  const out = new Float32Array(width * height)
-  for (let k = 0, i = 0; k < out.length; k++, i += 4) {
-    const alpha = data[i + 3]! / 255
-    out[k] = (data[i]! * .299 + data[i + 1]! * .587 + data[i + 2]! * .114) * alpha + 255 * (1 - alpha)
-  }
-  return { data: out, width, height }
-}
 
 /** 16 画素の升目に区切り、波ごとに、升目どうしでそろっている強さを測る。そろっていなければ平均 0、ばらつき 1 */
 function measure(p: Plane): Float32Array {
