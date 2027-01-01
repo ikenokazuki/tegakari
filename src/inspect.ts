@@ -12,7 +12,7 @@ import { readWatermark, type Watermark } from './watermark.js'
 export type Verdict = 'evidence' | 'strong' | 'check' | 'none' | 'unknown'
 /** 見つかった手がかり。kind は増えたり減ったりするので、知らない値でも strength と text で扱えるようにしておく */
 export interface Clue {
-  kind: 'record' | 'name' | 'signature' | 'watermark' | 'pattern' | 'tile' | 'fill' | 'line' | 'part' | 'palette' | 'official'
+  kind: 'record' | 'name' | 'signature' | 'watermark' | 'pattern' | 'tile' | 'fill' | 'line' | 'part' | 'palette'
   strength: 'evidence' | 'strong' | 'check'
   text: string
   /** 画像の一部だけで見つかったときの、その範囲。塗りと線の細かい場所は、fill.map と line.map にある */
