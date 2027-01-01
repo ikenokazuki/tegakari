@@ -1,8 +1,8 @@
 # tegakari
 
-画像に、生成 AI で作られた手がかりがないかを調べる TypeScript のライブラリとコマンドです。学習モデルを使わず、画像をどこにも送りません。Bun、Node、ブラウザで動きます。
+画像に、生成 AI で作られた手がかりがないかを調べる TypeScript のライブラリとコマンドです。学習モデルを使わず、画像をどこにも送りません（[OpenAI の公式の検証に聞く](#openai-の公式の検証に聞く)ことを、自分で選んだときだけは別です）。Bun、Node、ブラウザで動きます。
 
-*Looks for clues that an image was made with generative AI: metadata, C2PA signatures, open watermarks, faint patterns shared by images from Google and OpenAI, a 16-pixel repeating habit found in many Grok images, uneven flat colors, and uneven line darkness. No model, and images never leave your machine. It returns reasons and locations, not a verdict of proof. Messages are in Japanese; `clue.kind` and `clue.strength` are stable identifiers.*
+*Looks for clues that an image was made with generative AI: metadata, C2PA signatures, open watermarks, faint patterns shared by images from Google and OpenAI, a 16-pixel repeating habit found in many Grok images, uneven flat colors, and uneven line darkness. No model, and images never leave your machine unless you choose to ask OpenAI's official verification API. It returns reasons and locations, not a verdict of proof. Messages are in Japanese; `clue.kind` and `clue.strength` are stable identifiers.*
 
 **断定には使えません。** どこを見るべきかを示すためのもので、AI で作ったかどうかは人が決めてください。人の作品も疑うことがあり、手がかりがないことは、AI を使っていない証明になりません。
 
@@ -19,7 +19,7 @@ npx tegakari 画像.png                  # --json で JSON、--flat で平らな
 npm install @contentauth/c2pa-wasm     # 入れておくと、C2PA の署名も確かめる
 ```
 
-終了コードは、手がかりなしか判定不能なら 0、手がかりありなら 1、読めない画像なら 2 です。
+終了コードは、手がかりなしか判定不能なら 0、手がかりありなら 1、読めない画像か、OpenAI に聞けなかった画像があれば 2 です。
 
 ### ライブラリ
 
@@ -70,6 +70,27 @@ const report = await inspect(bytes, pixels, { original, templates: await latestT
 - 替わるのは、模様の型と、Grok の升目の癖の型だけです。C2PA の発行元のリスト、境目、調べ方が変わったときは、`tegakari` の更新が要ります。
 - 型が替わると、同じ画像でも結果が変わることがあります。結果を固定したいときは使わないでください。
 
+### OpenAI の公式の検証に聞く
+
+模様が消えた画像でも、OpenAI の公式の検証なら、透かし（SynthID）や C2PA の記録を見つけることがあります。`askOpenAI` は、OpenAI の [Content Provenance API](https://developers.openai.com/api/docs/guides/content-provenance) に画像を送って、答えを手がかりの形で返します。OpenAI の API 鍵が要ります。
+
+```ts
+import { askOpenAI } from 'tegakari'
+
+if (report.verdict !== 'evidence') {
+  const clue = await askOpenAI(bytes, { apiKey }) // 見つかれば { kind: 'official', strength: 'evidence', text, where: null }、なければ null
+}
+```
+
+コマンドでは、環境変数 `OPENAI_API_KEY` に鍵を入れて `--openai` を付けると、証拠の見つからなかった画像だけを送ります。
+
+- **画像ファイルを、そのまま OpenAI に送ります。** ファイルの中の記録（撮影した場所など）も届きます。ファイル名は送りません。預かった画像や未公開の画像は、送ってよいかを確かめてから使ってください。
+- `askOpenAI` を呼ぶか、`--openai` を付けない限り、画像は送りません。`inspect` も送りません。
+- 分かるのは、OpenAI の画像だけです。`null` は、AI を使っていない証明になりません。ほかの会社の AI で作った画像、古いモデルの画像、印の消えた画像では見つかりません。
+- 鍵が違う、回数の上限を超えた、通信できないなどで聞けなかったときは、例外を投げます。見つからなかったときの `null` とは分けて扱ってください。
+- 鍵は、ブラウザに渡すと見た人が使えてしまいます。サーバーで呼んでください。
+- 料金、回数の上限、送った画像の扱いは、OpenAI の文書で確かめてください。
+
 ### 平らな塗りの絵だと分かっているとき
 
 塗りと線の検査は、平らな塗りの絵でしか意味を持ちません。何も指定しなければ、同じ色の面が多い絵にだけ使い、強さは「要確認」までにします。調べるものがロゴやアニメ塗りの絵だと分かっているなら、`flat: true`（コマンドでは `--flat`）で、必ず使うようにできます。強さは「強い疑い」まで上がります。ただし、同じ色の面が少ない絵では、塗りと線の両方がばらついたときだけです。
@@ -90,6 +111,7 @@ const report = await inspect(bytes, pixels, { original, templates: await latestT
 | `line` | 黒い線の、細かい濃さのぶれ | 要確認（`flat` なら強い疑いまで） |
 | `part` | 画像の一部に集まった、塗りと線のばらつき | 要確認 |
 | `palette` | 渡した色に近い面の、細かい色のばらつき | 要確認 |
+| `official` | OpenAI の公式の検証の答え。`askOpenAI` か `--openai` で聞いたときだけ | 証拠 |
 
 **塗りと線**: 人がソフトで塗った面は、離れた場所でも色がまったく同じです。生成 AI の面や線は、同じ色に見えても少しずつずれます。記録や模様が消えていても、絵そのものに残るので調べられます。
 
@@ -139,7 +161,7 @@ const report = await inspect(bytes, pixels, { original, templates: await latestT
 
 - 模様は、JPEG での保存し直し、0.7 倍ほどの縮小、四辺の切り抜きなら、多くの画像で見つかります。切り抜きは、縦と横がそれぞれ元の 4 割ほどまでです。それより小さいと、見つかりにくくなります。0.5 倍より小さく縮めた画像、回転した画像では見つかりません。切り抜いてから大きさを変えた画像も苦手です。
 - 模様は、WebP での強い圧縮に弱くなります。ChatGPT の画像を品質 75 の WebP にすると、いろいろな絵では 120 枚のうち 114 枚、平らな絵では 160 枚のうち 107 枚で見つかりました。WebP にした後、さらに JPEG にすると、110 枚と 95 枚に減ります。SNS やニュースのサイトは画像を WebP に直すことがあるので、できるだけ元のファイルを調べてください。
-- 白い紙に文字だけの画像は、判定不能になりやすい画像です。塗りの検査は白を数えず、線の検査は細い文字では測れません。白い面の模様も、強い圧縮で消えます。記録も残っていなければ、各社の公式の検出器で調べ、文字の形が崩れていないかを目で確かめてください。
+- 白い紙に文字だけの画像は、判定不能になりやすい画像です。塗りの検査は白を数えず、線の検査は細い文字では測れません。白い面の模様も、強い圧縮で消えます。記録も残っていなければ、各社の公式の検出器で調べ（OpenAI なら `askOpenAI` で聞けます）、文字の形が崩れていないかを目で確かめてください。
 - デザインの中の絵は、四角く貼られていれば、範囲を探して模様を調べます。人が作ったデザインに、6 割の大きさで貼って確かめたところ、Google の画像は 16 枚のうち 13 枚、OpenAI の画像は 16 枚のうち 7 枚で模様が見つかりました。背景を消して置いた絵、四辺のほとんどが別の絵で隠れた絵、（長い辺を 2,048 画素に縮めた後の）短い辺が 300 画素より小さい絵では、模様は見つかりません。塗りと線の手がかり（`part`）が頼りです。
 - 模様を調べられるのは Google と OpenAI だけです。Grok は升目の癖で調べますが、見つからない画像が半分ほどあります。スクリーンショットの中の絵と、縦横比を変えた画像では見つかりません。切り抜いた画像で見つかるのは、前のモデル（Grok Imagine Image）の画像を、大きさを変えずに切り抜き、PNG のまま保存したものだけです。300 枚で試すと 58% で見つかりましたが、JPEG や WebP で保存し直すと 3% でした。新しい Grok が 1024×1024 で出した画像は、今の型では見つかりません。加工していないファイルなら記録が、平らな絵なら塗りが、別の手がかりになります。OpenAI は、2026 年 4 月 25 日より前の画像には模様がありません。
 - ChatGPT の新しい画像でも、模様が見つからないことがあります。C2PA の署名も消えていると、塗りと線しか手がかりが残りません。

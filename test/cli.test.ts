@@ -52,6 +52,29 @@ test('使い方の誤りは 2', async () => {
   }
   expect(await run('--help')).toMatchObject({ code: 0, err: '' })
 })
+/** OpenAI の代わりに REPLY の答えを返し、送られたことを stderr に出す */
+await Bun.write(`${dir}/openai.ts`, `globalThis.fetch = (async () => { console.error('送信'); return Response.json({ results: [{ type: 'synthid', outcome: process.env.REPLY, model: null, generated_at: null }] }, { status: process.env.REPLY ? 200 : 429 }) }) as never`)
+const ask = (env: Record<string, string>, ...args: string[]) => $`bun --preload ./openai.ts ${import.meta.dir}/../src/cli.ts ${args}`.cwd(dir).env({ ...process.env, OPENAI_API_KEY: 'sk-test', ...env }).nothrow().quiet().then(r => ({ code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() }))
+
+test('--openai は、証拠のない画像だけを OpenAI に送る', async () => {
+  const [found, none, failed, json, keyless, unasked] = await Promise.all([
+    ask({ REPLY: 'detected' }, '--openai', 'plain.png', 'label.png'), ask({ REPLY: 'not_detected' }, '--openai', 'plain.png'), ask({}, '--openai', 'plain.png'),
+    ask({ REPLY: 'not_detected' }, '--openai', '--json', 'plain.png', 'label.png'), ask({ OPENAI_API_KEY: '' }, '--openai', 'plain.png'), ask({}, 'plain.png'),
+  ])
+  expect([found.code, found.err]).toEqual([1, '送信\n'])
+  expect(found.out).toMatch(/plain\.png: 証拠あり\n.*OpenAI.*SynthID/)
+  expect([none.code, none.err]).toEqual([0, '送信\n'])
+  expect(none.out).toMatch(/plain\.png: 手がかりなし.*\n.*OpenAI.*見つかりませんでした/)
+  expect([failed.code, failed.err]).toEqual([2, '送信\n']) // 頼まれた調べができなかったので、手がかりなしの 0 にしない
+  expect(failed.out).toMatch(/plain\.png: 手がかりなし.*\n.*OpenAI に聞けませんでした.*429/)
+  const [plain, label] = JSON.parse(json.out)
+  expect(plain).toMatchObject({ verdict: 'none', openai: 'not_detected' })
+  expect(label).not.toHaveProperty('openai')
+  expect([keyless.code, keyless.out]).toEqual([2, ''])
+  expect(keyless.err).toContain('OPENAI_API_KEY')
+  expect(keyless.err).not.toContain('送信')
+  expect([unasked.code, unasked.err]).toEqual([0, '']) // 鍵があっても、頼まれなければ送らない
+})
 test('ファイル名の制御文字を、端末へそのまま出さない', async () => {
   const r = await run('a\x1b[2Jb.png')
   expect(r.code).toBe(0)
