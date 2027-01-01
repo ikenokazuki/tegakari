@@ -74,6 +74,10 @@ test('WebP で強く圧縮され、細かい波の弱まった OpenAI の画像'
   // winrisef/gpt-generated-image-collection（MIT）の 1 枚を、品質 75 の WebP にしたもの
   expect(await find(await bytes(fixtures('openai')[1]!))).toMatchObject({ maker: 'openai', cropped: false, found: true })
 })
+test('WebP にした後、さらに JPEG にした、平らな塗りの OpenAI の画像', async () => {
+  // winrisef/gpt-generated-image-collection（MIT）の 1 枚を、品質 75 の WebP、品質 85 の JPEG の順に保存し直したもの
+  expect(await find(await bytes(fixtures('openai')[2]!))).toMatchObject({ maker: 'openai', cropped: false, found: true })
+})
 test.each([[60, 90], [0, 150]])('スクリーンショットの中の絵 左右 %i、上下 %i', async (left, top) => {
   const b = await bytes(fixtures('google')[0]!), { width, height } = await pixels(b), shot = await screenshot(b, left, top)
   const r = await find(shot)
