@@ -8,6 +8,8 @@ const RADIUS = 250 // 使う波の数の上限（画像 1 枚あたり）
 const COLS = RADIUS + 1, ROWS = 2 * RADIUS + 1
 /** 型の要素数。[縦の波の数 -250〜250][横の波の数 0〜250][実部, 虚部] の順に並べる */
 export const PATTERN_LENGTH = ROWS * COLS * 2
+/** 照合での波の重み。細かい波ほど、WebP や JPEG の強い圧縮で先に消えるので軽くする。50 は、AI の画像と人の画像で測って決めた */
+const WEIGHT = Float64Array.from({ length: ROWS * COLS }, (_, i) => 1 / (50 + Math.hypot(i % COLS, Math.floor(i / COLS) - RADIUS)))
 
 // e^(-2πi * k / N) の実部と虚部
 const COS = Float64Array.from({ length: N }, (_, k) => Math.cos(2 * Math.PI * k / N))
@@ -146,7 +148,7 @@ export function matchPattern(spectrum: Float32Array, template: Int8Array, { x: m
   const re = new Float64Array(COLS * N), im = new Float64Array(COLS * N)
   let power = 0, best = 0
   for (let y = 0, i = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++, i += 2) {
-    const c = template[i]!, d = template[i + 1]!
+    const w = WEIGHT[i >> 1]!, c = template[i]! * w, d = template[i + 1]! * w
     if (!c && !d) continue
     const a = spectrum[i]!, b = spectrum[i + 1]!, j = x * N + (y - RADIUS & N - 1)
     best += re[j] = a * c - b * d

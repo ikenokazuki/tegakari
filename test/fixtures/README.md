@@ -9,6 +9,7 @@ npm のパッケージには入れていません。
 | `google/nb.jpg` | [ash12321/nano-banana-pro-generated-1k](https://huggingface.co/datasets/ash12321/nano-banana-pro-generated-1k) の `image_0120.png` | MIT | JPEG にした |
 | `google/nb3.jpg` | [winrisef/gpt-generated-image-collection](https://huggingface.co/datasets/winrisef/gpt-generated-image-collection) の `images/Gemini/banana3-3/banana3-280.webp` | MIT | JPEG にした |
 | `openai/1008x1792.jpg` | [Goku-OpenLab/gpt-image-2-prompts-datasets](https://huggingface.co/datasets/Goku-OpenLab/gpt-image-2-prompts-datasets) の `GI2_19879` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | JPEG にした |
+| `openai/1536x1024.webp` | [winrisef/gpt-generated-image-collection](https://huggingface.co/datasets/winrisef/gpt-generated-image-collection) の `images/GPT/batches/batch-0011/2121.png` | MIT | 品質 75 の WebP にした |
 | `c2pa/google.png` | [ash12321/nano-banana-pro-generated-1k](https://huggingface.co/datasets/ash12321/nano-banana-pro-generated-1k) の `image_0144.png` | MIT | なし。Google の署名がそのまま入っている |
 
 ## 表
