@@ -1,6 +1,6 @@
 import type { Pixels } from './fill.js'
 import { findFrames, findPanels } from './frames.js'
-import { flipSpectrum, green, matchPattern, PATTERN_LENGTH, PATTERN_SIZE, type Plane, spectrumOf } from './pattern.js'
+import { brightness, flipSpectrum, matchPattern, PATTERN_LENGTH, PATTERN_SIZE, type Plane, spectrumOf } from './pattern.js'
 import { type Rect, resample } from './resize.js'
 import { loadTemplates, type Template, TEMPLATES } from './templates.js'
 import type { Tile } from './tile.js'
@@ -22,7 +22,7 @@ export interface TemplateSet { list: readonly Template[]; data: Int8Array; tiles
 
 const spectrumAt = (p: Plane, width: number, height: number) => spectrumOf({ data: resample(p.data, 1, p.width, p.height, width, height), width, height })
 /** 絵の全体を、照合に使う大きさに引き伸ばして波を読む。型を作るときも、これを使う */
-export const wholeSpectrum = (pixels: Pixels): Float32Array => spectrumAt(green(pixels), PATTERN_SIZE, PATTERN_SIZE)
+export const wholeSpectrum = (pixels: Pixels): Float32Array => spectrumAt(brightness(pixels), PATTERN_SIZE, PATTERN_SIZE)
 const best = (hits: PatternHit[]) => hits.reduce((a, b) => b.score > a.score ? b : a)
 
 /**
@@ -39,12 +39,12 @@ export async function findPattern(pixels: Pixels, original: { width: number; hei
       return { maker, score, threshold: WHOLE_THRESHOLD, cropped: false, flipped: side === 1, frame, found: score >= WHOLE_THRESHOLD }
     })))
   }
-  const plane = green(pixels), whole = compare(plane, null)
+  const plane = brightness(pixels), whole = compare(plane, null)
   if (whole.found) return whole
 
   // デザインに四角く貼られた絵と、スクリーンショットのように余白や文字と一緒に写った絵
   for (const frame of [...findPanels(pixels), ...findFrames(pixels)]) {
-    const hit = compare(green(pixels, frame), frame)
+    const hit = compare(brightness(pixels, frame), frame)
     if (hit.found) return hit
   }
 

@@ -70,6 +70,10 @@ test('大きさごとの型がない OpenAI の画像も、共通の型で見つ
   // Goku-OpenLab/gpt-image-2-prompts-datasets（CC BY 4.0）の 1 枚を JPEG にしたもの
   expect(await find(await bytes(fixtures('openai')[0]!))).toMatchObject({ maker: 'openai', cropped: false, found: true })
 })
+test('WebP で強く圧縮され、細かい波の弱まった OpenAI の画像', async () => {
+  // winrisef/gpt-generated-image-collection（MIT）の 1 枚を、品質 75 の WebP にしたもの
+  expect(await find(await bytes(fixtures('openai')[1]!))).toMatchObject({ maker: 'openai', cropped: false, found: true })
+})
 test.each([[60, 90], [0, 150]])('スクリーンショットの中の絵 左右 %i、上下 %i', async (left, top) => {
   const b = await bytes(fixtures('google')[0]!), { width, height } = await pixels(b), shot = await screenshot(b, left, top)
   const r = await find(shot)

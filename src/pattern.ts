@@ -8,6 +8,8 @@ const RADIUS = 250 // 使う波の数の上限（画像 1 枚あたり）
 const COLS = RADIUS + 1, ROWS = 2 * RADIUS + 1
 /** 型の要素数。[縦の波の数 -250〜250][横の波の数 0〜250][実部, 虚部] の順に並べる */
 export const PATTERN_LENGTH = ROWS * COLS * 2
+/** 照合での波の重み。細かい波ほど、WebP や JPEG の強い圧縮で先に消えるので軽くする。50 は、AI の画像と人の画像で測って決めた */
+const WEIGHT = Float64Array.from({ length: ROWS * COLS }, (_, i) => 1 / (50 + Math.hypot(i % COLS, Math.floor(i / COLS) - RADIUS)))
 
 // e^(-2πi * k / N) の実部と虚部
 const COS = Float64Array.from({ length: N }, (_, k) => Math.cos(2 * Math.PI * k / N))
@@ -38,15 +40,15 @@ function fft(re: Float64Array, im: Float64Array): void {
   }
 }
 
-/** 1 画素 1 バイトの並び */
+/** 1 画素に値が 1 つの並び */
 export interface Plane { data: ArrayLike<number>; width: number; height: number }
 
-/** 照合に使う緑だけを取り出す。透明な部分は白と混ぜる */
-export function green({ data, width, height }: Pixels, { x, y, width: w, height: h }: Rect = { x: 0, y: 0, width, height }): Plane {
-  const out = new Uint8Array(w * h)
+/** 明るさ。色は使わない。JPEG と WebP は色味を粗く保存するので、色には、弱い模様を隠す乱れや、16 画素ごとの波が出る。透明な部分は白と混ぜる */
+export function brightness({ data, width, height }: Pixels, { x, y, width: w, height: h }: Rect = { x: 0, y: 0, width, height }): Plane {
+  const out = new Float32Array(w * h)
   for (let row = 0, to = 0; row < h; row++) for (let i = ((y + row) * width + x) * 4, k = 0; k < w; k++, i += 4) {
-    const alpha = data[i + 3]!
-    out[to++] = alpha === 255 ? data[i + 1]! : Math.floor((data[i + 1]! * alpha + 255 * (255 - alpha)) / 255)
+    const alpha = data[i + 3]! / 255
+    out[to++] = (data[i]! * .299 + data[i + 1]! * .587 + data[i + 2]! * .114) * alpha + 255 * (1 - alpha)
   }
   return { data: out, width: w, height: h }
 }
@@ -75,7 +77,7 @@ export function residual({ data, width, height }: Plane, toWidth: number, toHeig
 }
 
 /** 画像に含まれる細かい波を、周りの波との強さの比にして返す。幅か高さが 1024 より小さければ、足りない分は差のない面とみなす */
-export const readSpectrum = (p: Pixels): Float32Array => spectrumOf(green(p))
+export const readSpectrum = (p: Pixels): Float32Array => spectrumOf(brightness(p))
 
 export function spectrumOf(p: Plane): Float32Array {
   if (p.width > N || p.height > N) throw new RangeError(`image must be at most ${N}x${N}`)
@@ -146,7 +148,7 @@ export function matchPattern(spectrum: Float32Array, template: Int8Array, { x: m
   const re = new Float64Array(COLS * N), im = new Float64Array(COLS * N)
   let power = 0, best = 0
   for (let y = 0, i = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++, i += 2) {
-    const c = template[i]!, d = template[i + 1]!
+    const w = WEIGHT[i >> 1]!, c = template[i]! * w, d = template[i + 1]! * w
     if (!c && !d) continue
     const a = spectrum[i]!, b = spectrum[i + 1]!, j = x * N + (y - RADIUS & N - 1)
     best += re[j] = a * c - b * d
