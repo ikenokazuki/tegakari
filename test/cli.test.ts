@@ -11,6 +11,7 @@ const plain = toPng(drawing(600, 600))
 await Promise.all([
   Bun.write(`${dir}/plain.png`, plain), Bun.write(`${dir}/broken.png`, plain.subarray(0, 900)),
   Bun.write(`${dir}/label.png`, withText(plain, 'XML:com.adobe.xmp', 'trainedAlgorithmicMedia')),
+  Bun.write(`${dir}/white.png`, toPng({ data: new Uint8Array(600 * 600 * 4).fill(255), width: 600, height: 600 })),
   Bun.write(`${dir}/ChatGPT Image Dec 27, 2026.png`, plain), Bun.write(`${dir}/a\x1b[2Jb.png`, plain),
 ])
 const run = (...args: string[]) => $`bun ${import.meta.dir}/../src/cli.ts ${args}`.cwd(dir).nothrow().quiet().then(r => ({ code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() }))
@@ -20,6 +21,11 @@ test('手がかりがなければ 0。AI ではないとは言わない', async 
   expect([r.code, r.err]).toEqual([0, ''])
   expect(r.out).toContain('plain.png: 手がかりなし')
   expect(r.out).toContain('AI を使っていない証明にはなりません')
+})
+test('判定不能のときだけ、公式の検出器を案内する。画像が送られることも伝える', async () => {
+  const r = await run('white.png', 'plain.png')
+  expect(r.code).toBe(0)
+  expect(r.out).toMatch(/^white\.png: 判定不能.*\n  （.*Google に送られます.*https:\/\/synthid\.com）\nplain\.png: 手がかりなし.*\n$/)
 })
 test('手がかりがあれば 1。理由を出す', async () => {
   const r = await run('label.png', 'ChatGPT Image Dec 27, 2026.png')

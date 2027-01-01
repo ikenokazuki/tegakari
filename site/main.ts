@@ -126,6 +126,11 @@ async function check(file: File) {
   const { verdict, clues } = answer.report, [title, text] = VERDICTS[verdict]
   $('verdict').className = verdict
   $('verdict').replaceChildren(element('h2', title), element('p', text))
+  if (verdict === 'unknown') {
+    const guide = element('p', 'Google や OpenAI の透かしは、公式の検出器で調べられます。そこに入れた画像は、Google に送られます: ')
+    guide.append(Object.assign(document.createElement('a'), { href: 'https://synthid.com', rel: 'noreferrer', textContent: 'SynthID Detector' }))
+    $('verdict').append(guide)
+  }
   $('clues').replaceChildren(...clues.map(c => clue(image, answer.width, c)))
   $('legend').replaceChildren(...Object.entries(VERDICTS).map(([key, [name, , guide]]) => {
     const now = key === verdict, line = row(now ? `${name}（今の結果）` : name, guide)

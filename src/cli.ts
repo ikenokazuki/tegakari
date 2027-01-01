@@ -25,6 +25,7 @@ const REASONS: Record<DecodeError['code'], string> = {
 /** signature は、確かめる部品がなくて調べていなければ 'skipped' */
 type Result = { file: string } & ({ verdict: Verdict; clues: Clue[]; signature: Signature | null | 'skipped' } | { error: string })
 const SKIPPED = '  （C2PA の署名は確かめていません。npm install @contentauth/c2pa-wasm で確かめられます）'
+const OFFICIAL = '  （Google や OpenAI の透かしは、公式の SynthID Detector で調べられます。そこに入れた画像は、Google に送られます: https://synthid.com）'
 
 function options() {
   try {
@@ -65,7 +66,7 @@ else if (!args?.positionals.length) {
   for (const file of args.positionals) {
     const r = await check(file, flat, read)
     results.push(r)
-    if (!json) console.log('error' in r ? `${clean(file)}: ${r.error}` : [`${clean(file)}: ${TITLES[r.verdict]}`, ...r.clues.map(c => `  - ${c.text}${c.where ? `（左から ${c.where.x}、上から ${c.where.y} 画素の所の、${c.where.width}×${c.where.height} 画素）` : ''}`), ...r.signature === 'skipped' ? [SKIPPED] : []].join('\n'))
+    if (!json) console.log('error' in r ? `${clean(file)}: ${r.error}` : [`${clean(file)}: ${TITLES[r.verdict]}`, ...r.clues.map(c => `  - ${c.text}${c.where ? `（左から ${c.where.x}、上から ${c.where.y} 画素の所の、${c.where.width}×${c.where.height} 画素）` : ''}`), ...r.signature === 'skipped' ? [SKIPPED] : [], ...r.verdict === 'unknown' ? [OFFICIAL] : []].join('\n'))
   }
   if (json) console.log(JSON.stringify(results, null, 2))
   process.exitCode = results.some(r => 'error' in r) ? 2 : results.some(r => 'clues' in r && r.clues.length) ? 1 : 0

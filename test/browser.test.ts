@@ -10,7 +10,7 @@ import { drawing, wobbly } from './paint'
 
 const plain = toPng(drawing(700, 600)), files: Record<string, Uint8Array> = {
   'plain.png': plain, 'wobbly.png': toPng(wobbly()), 'label.png': withText(plain, 'XML:com.adobe.xmp', 'trainedAlgorithmicMedia'),
-  'ChatGPT Image Dec 27, 2026.png': plain, 'broken.png': plain.subarray(0, 900), 'text.txt': new TextEncoder().encode('こんにちは'),
+  'ChatGPT Image Dec 27, 2026.png': plain, 'broken.png': plain.subarray(0, 900), 'white.png': toPng({ data: new Uint8Array(600 * 600 * 4).fill(255), width: 600, height: 600 }), 'text.txt': new TextEncoder().encode('こんにちは'),
   'signed.png': await bytes(fixtures('c2pa').find(f => f.endsWith('google.png'))!),
   'google.jpg': await bytes(fixtures('google').find(f => f.endsWith('nb3.jpg'))!), 'openai.jpg': await bytes(fixtures('openai')[0]!),
 }
@@ -76,6 +76,14 @@ test('結果の見かたは 5 段階を並べ、割合は README の表と合う
   const [all, hit] = table.reduce(([a, h], row) => [a + +row[1]!, h + +row[2]!], [0, 0]), [, some, none] = readme.match(/模様は、人の画像 (\d+) 枚で (\d+) 枚/)!
   expect(legend[1]).toContain(`${some} 枚で ${none} 枚`)
   expect(legend[2]).toContain(`${all} 枚のうち ${hit} 枚`)
+})
+test('判定不能のときだけ、結果の所で公式の検出器を案内する', async () => {
+  const link = () => view.evaluate<string>(`document.querySelector('#verdict a')?.href ?? ''`)
+  expect((await put('white.png')).verdict).toBe('unknown')
+  expect(await link()).toBe('https://synthid.com/')
+  expect(await view.evaluate<string>(`document.querySelector('#verdict').innerText`)).toContain('Google に送られます')
+  expect((await put('plain.png')).verdict).toBe('none')
+  expect(await link()).toBe('')
 })
 test('画像の一部だけで見つかったときは、その範囲を切り出して見せる', async () => {
   const art = await pixels(files['google.jpg']!)
