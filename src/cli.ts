@@ -6,13 +6,16 @@ import { parseArgs } from 'node:util'
 import type { Signature } from './c2pa.js'
 import { decode, DecodeError } from './decode.js'
 import { type Clue, inspect, type Verdict } from './inspect.js'
+import { latestTemplates } from './latest.js'
+import type { TemplateSet } from './match.js'
 import { rescale } from './resize.js'
 import { clean } from './traces.js'
 
-const USAGE = `使い方: tegakari [--flat] [--json] 画像...
+const USAGE = `使い方: tegakari [--flat] [--json] [--latest] 画像...
 
-  --flat  平らな塗りの絵だと分かっているとき。塗りと線の検査を強めに使う
-  --json  結果を JSON で出す
+  --flat    平らな塗りの絵だと分かっているとき。塗りと線の検査を強めに使う
+  --json    結果を JSON で出す
+  --latest  公開中の最新の型と、C2PA の発行元のリストを受け取って調べる。画像は送らない
 
 終了コード: 0 手がかりなしか判定不能、1 手がかりあり、2 読めない画像か、使い方の誤り`
 const TITLES: Record<Verdict, string> = {
@@ -29,23 +32,26 @@ const OFFICIAL = '  （Google や OpenAI の透かしは、公式の SynthID Det
 
 function options() {
   try {
-    return parseArgs({ allowPositionals: true, options: { flat: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } })
+    return parseArgs({ allowPositionals: true, options: { flat: { type: 'boolean' }, json: { type: 'boolean' }, latest: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } })
   } catch { return null }
 }
+/** 最新のものを受け取れなくても、内蔵のもので続ける。古いかもしれないことは伝える */
+const warn = (what: string) => (e: unknown) => console.error(`最新の${what}を受け取れないので、内蔵の${what}で調べます（${clean(((e as Error).cause as Error | undefined)?.message || (e as Error).message)}）`)
 /** @contentauth/c2pa-wasm が入っていれば、署名も確かめる */
-async function signatures(): Promise<((bytes: Uint8Array) => Promise<Signature | null>) | null> {
+async function signatures(latest: boolean): Promise<((bytes: Uint8Array) => Promise<Signature | null>) | null> {
   try {
     const wasm = await readFile(new URL(import.meta.resolve('@contentauth/c2pa-wasm/c2pa.wasm')))
-    return await (await import('./c2pa.js')).createReader(wasm)
+    const { createReader, latestTrust } = await import('./c2pa.js')
+    return await createReader(wasm, latest ? () => latestTrust({ onError: warn('発行元のリスト') }) : undefined)
   } catch (e) {
     if ((e as { code?: string }).code === 'ERR_MODULE_NOT_FOUND') return null
     throw e
   }
 }
-async function check(file: string, flat: boolean, read: Awaited<ReturnType<typeof signatures>>): Promise<Result> {
+async function check(file: string, flat: boolean, read: Awaited<ReturnType<typeof signatures>>, templates?: TemplateSet): Promise<Result> {
   try {
     const bytes = await readFile(file), { pixels, original } = await decode(bytes), signature = await read?.(bytes) ?? null
-    const { verdict, clues, traces } = await inspect(bytes, pixels, { name: basename(file), flat, original, signature })
+    const { verdict, clues, traces } = await inspect(bytes, pixels, { name: basename(file), flat, original, signature, templates })
     /** 範囲を、縮める前の画像での場所に直す */
     const placed = clues.map(c => ({ ...c, where: c.where && rescale(c.where, pixels, original) }))
     return { file, verdict, clues: placed, signature: !read && traces.some(t => t.kind === 'c2pa') ? 'skipped' : signature }
@@ -62,9 +68,10 @@ else if (!args?.positionals.length) {
   console.error(USAGE)
   process.exitCode = 2
 } else try {
-  const { flat = false, json = false } = args.values, read = await signatures(), results: Result[] = []
+  const { flat = false, json = false, latest = false } = args.values, results: Result[] = []
+  const [read, templates] = await Promise.all([signatures(latest), latest ? latestTemplates({ onError: warn('型') }) : undefined])
   for (const file of args.positionals) {
-    const r = await check(file, flat, read)
+    const r = await check(file, flat, read, templates)
     results.push(r)
     if (!json) console.log('error' in r ? `${clean(file)}: ${r.error}` : [`${clean(file)}: ${TITLES[r.verdict]}`, ...r.clues.map(c => `  - ${c.text}${c.where ? `（左から ${c.where.x}、上から ${c.where.y} 画素の所の、${c.where.width}×${c.where.height} 画素）` : ''}`), ...r.signature === 'skipped' ? [SKIPPED] : [], ...r.verdict === 'unknown' ? [OFFICIAL] : []].join('\n'))
   }

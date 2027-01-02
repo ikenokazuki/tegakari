@@ -1,6 +1,8 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, expect, setSystemTime, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import lists from '../data/trust.js'
+import { latestTrust } from '../src/c2pa'
 import { decode } from '../src/decode'
 import { inspect, latestTemplates, loadTemplates, PATTERN_LENGTH, TEMPLATES, type TemplateSet, type Tile, TILES } from '../src/index'
 import { packLatest } from '../tools/templates'
@@ -99,4 +101,48 @@ test.each<[string, typeof answer]>([
   answer = broken
   expect(await latestTemplates(options)).toEqual(google)
   expect(errors.length).toBe(2)
+})
+
+test('C2PA の発行元のリストも、取ってきて覚えておく', async () => {
+  const next = { ...lists, c2pa: lists.interim }
+  answer = () => Response.json(next)
+  const [a, b] = await Promise.all([latestTrust({ url }), latestTrust({ url })])
+  expect(a).toEqual(next)
+  expect(b).toBe(a)
+  expect(await latestTrust({ url })).toBe(a)
+  expect(asked.length).toBe(1)
+})
+const trust = (change: (pem: string) => unknown) => () => Response.json({ ...lists, c2pa: change(lists.c2pa) })
+test.each<[string, () => Response]>([
+  ['届かない', () => new Response('', { status: 404 })],
+  ['JSON ではない', () => new Response('<html>')],
+  ['null', () => new Response('null')],
+  ...Object.keys(lists).map(name => [`1 つ足りない（${name}）`, () => Response.json({ ...lists, [name]: undefined })] as [string, () => Response]),
+  ['文字ではない', trust(pem => [pem])],
+  ['空', trust(() => '')],
+  // 証明書が 1 枚でも壊れていると、署名を読む部品は、例外を出さずにリストを丸ごと無視するか、その後ろを読まない
+  ['途中で切れた', trust(pem => pem.slice(0, -300))],
+  ['1 文字抜けた', trust(pem => pem.replace('MIIC', 'MIC'))],
+  ['1 行抜けた', trust(pem => pem.replace(/(\n.{64})\n.{64}\n/, '$1\n'))],
+  ['末尾の = が抜けた', trust(pem => pem.replace(/=+\n-----END/, '\n-----END'))],
+  ['証明書の始まりが前の行とつながった', trust(pem => pem.replace('\n-----BEGIN', '-----BEGIN'))],
+  ['長すぎる', trust(pem => pem.repeat(30))],
+])('発行元のリストが %s ときは、直前のリストか内蔵のリストで続ける', async (_, broken) => {
+  const errors: unknown[] = [], next = { ...lists, c2pa: lists.interim }, options = { url, maxAge: 0, onError: (e: unknown) => errors.push(e) }
+  answer = broken
+  expect(await latestTrust(options)).toEqual(lists)
+  answer = () => Response.json(next)
+  expect(await latestTrust(options)).toEqual(next)
+  answer = broken
+  expect(await latestTrust(options)).toEqual(next)
+  expect(errors.length).toBe(2)
+})
+test('1 日たつまで確かめ直さない。取ってこられなければ、1 時間後に確かめ直す', async () => {
+  const now = Date.now(), after = async (minutes: number) => { setSystemTime(now + minutes * 60_000); await latestTrust({ url }); return asked.length }
+  try {
+    answer = () => Response.json(lists)
+    expect([await after(0), await after(1439), await after(1441)]).toEqual([1, 1, 2])
+    answer = () => new Response('', { status: 503 })
+    expect([await after(2882), await after(2941), await after(2943)]).toEqual([3, 3, 4])
+  } finally { setSystemTime() }
 })

@@ -1,5 +1,6 @@
 import { X509Certificate } from 'node:crypto'
 import lists from '../data/trust.js'
+import { certificates } from '../src/trust'
 
 const root = `${import.meta.dir}/../data`
 const SOURCES = { c2pa: 'C2PA-TRUST-LIST.pem', 'c2pa-tsa': 'C2PA-TSA-TRUST-LIST.pem' }, NAMES = ['c2pa', 'c2pa-tsa'] as const
@@ -8,9 +9,7 @@ export type Trust = Record<keyof typeof SOURCES, string>
 
 /** 全部が証明書として読めるかを確かめて、名前を返す */
 function read(name: string, pem: string): string[] {
-  const blocks = pem.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g) ?? []
-  if (!blocks.length || blocks.length !== pem.split('-----BEGIN ').length - 1) throw new Error(`not a certificate list: ${name}`)
-  return blocks.map(b => { const c = new X509Certificate(b); return `${name}: ${c.subject.replace(/[^\p{L}\p{N} =.,&()-]+/gu, ' ')} (${c.fingerprint256.replaceAll(':', '').slice(0, 16)})` })
+  return certificates(pem, name).map(b => { const c = new X509Certificate(b); return `${name}: ${c.subject.replace(/[^\p{L}\p{N} =.,&()-]+/gu, ' ')} (${c.fingerprint256.replaceAll(':', '').slice(0, 16)})` })
 }
 /** 公式のリストを取り直す。変わっていなければ null。load は tools/fetch.ts の loader が返すもの */
 export async function fetchTrust(load: (url: string) => Promise<Uint8Array>): Promise<Trust | null> {

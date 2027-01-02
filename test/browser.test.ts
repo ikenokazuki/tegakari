@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { createReader } from '../src/c2pa'
+import lists from '../data/trust.js'
+import { createReader, latestTrust } from '../src/c2pa'
 import { decode } from '../src/decode'
 import { inspect, latestTemplates, loadTemplates, TEMPLATES, TILES } from '../src/index'
 import { buildSite } from '../tools/site'
@@ -100,9 +101,10 @@ test('画像の一部だけで見つかったときは、その範囲を切り�
   await put('google.jpg')
   expect(await view.evaluate<number>(`document.querySelectorAll('#clues canvas').length`)).toBe(0)
 })
-test('試用ページと一緒に、最新の型も配る', async () => {
+test('試用ページと一緒に、最新の型と発行元のリストも配る', async () => {
   const errors: unknown[] = []
   expect(await latestTemplates({ url: `${server.url}data/v1/templates.json`, onError: e => errors.push(e) })).toEqual({ list: TEMPLATES, data: await loadTemplates(), tiles: TILES })
+  expect(await latestTrust({ url: `${server.url}data/v1/trust.json`, onError: e => errors.push(e) })).toEqual(lists)
   expect(errors).toEqual([])
 })
 test('読めない画像では理由を出し、次の画像はまた調べられる', async () => {

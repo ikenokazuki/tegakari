@@ -1,6 +1,8 @@
 import init, { WasmReader } from '@contentauth/c2pa-wasm'
 import lists from '../data/trust.js'
 import { clean } from './traces.js'
+import type { Trust } from './trust.js'
+export { LATEST_TRUST_URL, latestTrust, type Trust } from './trust.js'
 
 /**
  * C2PA の署名を確かめた結果。
@@ -28,13 +30,13 @@ interface Store {
   }
 }
 
-const SETTINGS = JSON.stringify({
+const settings = (trust: Trust) => JSON.stringify({
   version: 1,
   trust: {
     anchors: [
-      { trust_uri: 'c2pa', trust_kind: 'manifest', trust_anchors: lists.c2pa },
-      { trust_uri: 'c2pa-tsa', trust_kind: 'tsa', trust_anchors: lists['c2pa-tsa'] },
-      { trust_uri: 'interim', trust_kind: 'manifest', trust_anchors: lists.interim },
+      { trust_uri: 'c2pa', trust_kind: 'manifest', trust_anchors: trust.c2pa },
+      { trust_uri: 'c2pa-tsa', trust_kind: 'tsa', trust_anchors: trust['c2pa-tsa'] },
+      { trust_uri: 'interim', trust_kind: 'manifest', trust_anchors: trust.interim },
     ],
   },
   // 記録には、外の URL や身元の確認先を書ける。どれも読みに行かない
@@ -64,18 +66,19 @@ export function classify(store: Store): Signature {
 
 /**
  * 署名を確かめる関数を用意する。wasm には、@contentauth/c2pa-wasm の c2pa.wasm の中身を渡す。
- * 返した関数は、C2PA の記録がなければ null を返す。外部とは通信しない。
+ * trust は、発行元のリストを返す関数。latestTrust を渡すと、公開中の最新のリストで確かめる。渡さなければ内蔵のリストを使い、外部とは通信しない。
+ * 返した関数は、C2PA の記録がなければ null を返す。
  * 異常終了したときは例外を投げる。そのあとは、どの画像も読めなくなるので、Worker やプロセスごと作り直す
  */
-export async function createReader(wasm: ArrayBuffer | Uint8Array<ArrayBuffer>): Promise<(bytes: Uint8Array) => Promise<Signature | null>> {
+export async function createReader(wasm: ArrayBuffer | Uint8Array<ArrayBuffer>, trust: () => Trust | Promise<Trust> = () => lists): Promise<(bytes: Uint8Array) => Promise<Signature | null>> {
   await init({ module_or_path: wasm })
-  return readSignature
+  return bytes => readSignature(bytes, trust)
 }
 
-async function readSignature(bytes: Uint8Array): Promise<Signature | null> {
+async function readSignature(bytes: Uint8Array, trust: () => Trust | Promise<Trust>): Promise<Signature | null> {
   if (!new TextDecoder('latin1').decode(bytes).includes('c2pa')) return null
   try {
-    const reader = await WasmReader.fromBytes(bytes[0] === 0xff ? 'image/jpeg' : bytes[0] === 0x89 ? 'image/png' : 'image/webp', bytes, SETTINGS)
+    const reader = await WasmReader.fromBytes(bytes[0] === 0xff ? 'image/jpeg' : bytes[0] === 0x89 ? 'image/png' : 'image/webp', bytes, settings(await trust()))
     try { return classify(JSON.parse(reader.json())) } finally { reader.free() }
   } catch (e) {
     if (typeof e !== 'string') throw e // WebAssembly の異常終了
