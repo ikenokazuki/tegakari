@@ -2,6 +2,9 @@ import { afterAll, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { $ } from 'bun'
+import lists from '../data/trust.js'
+import { loadTemplates, PATTERN_LENGTH, TEMPLATES } from '../src/index'
+import { packLatest } from '../tools/templates'
 import { fixtures, toPng, withText } from './images'
 import { drawing, placed, wobbly } from './paint'
 
@@ -57,6 +60,37 @@ test('使い方の誤りは 2', async () => {
     expect(r.err).toContain('使い方')
   }
   expect(await run('--help')).toMatchObject({ code: 0, err: '' })
+})
+test('--latest を付けたときだけ、公開中の型と発行元のリストを受け取って調べる', async () => {
+  // 内蔵のものと区別するため、OpenAI の型と、Google の発行元を抜いて配る
+  const home = `${dir}/latest`, asked: string[] = []
+  await packLatest({ list: TEMPLATES.slice(0, 1), data: (await loadTemplates()).slice(0, PATTERN_LENGTH) }, home)
+  await Bun.write(`${home}/trust.json`, JSON.stringify({ ...lists, c2pa: lists.interim }))
+  let open = true
+  const server = Bun.serve({ port: 0, fetch(request) {
+    const name = new URL(request.url).pathname.slice(1)
+    asked.push(name)
+    return new Response(open ? Bun.file(`${home}/${name}`) : '\x1b[2J')
+  } })
+  // 外へ行くはずの通信を、全部このサーバーに向ける
+  await Bun.write(`${dir}/redirect.ts`, `const real = fetch\nglobalThis.fetch = ((url, init) => real('${server.url}' + String(url).split('/').at(-1), init)) as typeof fetch`)
+  const images = [fixtures('c2pa').find(f => f.endsWith('google.png'))!, fixtures('openai')[0]!]
+  const look = async (...args: string[]) => {
+    const r = await $`bun --preload ${dir}/redirect.ts ${import.meta.dir}/../src/cli.ts --json ${args} ${images}`.cwd(dir).nothrow().quiet()
+    const [signed, openai] = JSON.parse(r.stdout.toString()) as { signature: { state: string } | null; clues: { kind: string }[] }[]
+    return { code: r.exitCode, err: r.stderr.toString(), state: signed!.signature!.state, openai: openai!.clues.some(c => c.kind === 'pattern') }
+  }
+  try {
+    expect(await look()).toEqual({ code: 1, err: '', state: 'trusted', openai: true })
+    expect(asked).toEqual([])
+    expect(await look('--latest')).toEqual({ code: 1, err: '', state: 'unknown', openai: false })
+    open = false
+    const r = await look('--latest')
+    expect(r).toMatchObject({ code: 1, state: 'trusted', openai: true }) // 受け取れなければ、内蔵のもので続ける
+    expect(r.err).toMatch(/内蔵の型.*JSON/)
+    expect(r.err).toMatch(/内蔵の発行元のリスト.*JSON/)
+    expect(r.err).not.toContain('\x1b') // 受け取った中身を、端末へそのまま出さない
+  } finally { server.stop(true) }
 })
 test('ファイル名の制御文字を、端末へそのまま出さない', async () => {
   const r = await run('a\x1b[2Jb.png')

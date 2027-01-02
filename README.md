@@ -17,7 +17,10 @@ bunx --bun tegakari 画像.png           # Bun なら、ほかに何も要らな
 npm install tegakari sharp             # Node では、画像を開くために sharp（0.34 以上）が要る
 npx tegakari 画像.png                  # --json で JSON、--flat で平らな絵向け
 npm install @contentauth/c2pa-wasm     # 入れておくと、C2PA の署名も確かめる
+npx tegakari --latest 画像.png         # 公開中の最新の型と、C2PA の発行元のリストで調べる
 ```
+
+`--latest` を付けたときだけ、動かすたびに通信して、型とリストを受け取ります。画像は送りません。受け取れなければ、そう伝えてから、内蔵のもので調べます。
 
 終了コードは、手がかりなしか判定不能なら 0、手がかりありなら 1、読めない画像なら 2 です。
 
@@ -53,22 +56,24 @@ const signature = await read(bytes)   // { state: 'trusted', ai: 'self', issuer,
 const report = await inspect(bytes, pixels, { original, signature })
 ```
 
-### 更新せずに、最新の型を使う
+### 更新せずに、最新の型とリストを使う
 
-模様の型は、生成 AI が変わると古くなります。`latestTemplates` を使うと、`tegakari` の版を上げなくても、公開中の最新の型で調べます。
+模様の型は、生成 AI が変わると古くなります。C2PA の発行元のリストにも、会社が足されたり、外されたりします。`latestTemplates` と `latestTrust` を使うと、`tegakari` の版を上げなくても、公開中の最新のもので調べます。
 
 ```ts
 import { inspect, latestTemplates } from 'tegakari'
+import { createReader, latestTrust } from 'tegakari/c2pa' // 署名を確かめないなら要らない
 
-const report = await inspect(bytes, pixels, { original, templates: await latestTemplates() })
+const read = await createReader(wasm, latestTrust)
+const report = await inspect(bytes, pixels, { original, signature: await read(bytes), templates: await latestTemplates() })
 ```
 
-- 画像のたびに呼んでかまいません。確かめに行くのは 1 日 1 回で、型が変わっていなければ 5 KB ほど、変わっていれば 1.6 MB ほどを受け取ります。
-- 受け取るだけで、画像も使い方も送りません。この関数を呼ばなければ、通信はしません。
-- 取ってこられないか、中身が壊れていれば、直前の型か内蔵の型で続け、1 時間後にまた確かめます。例外は投げません。失敗を知りたいときは `onError` を渡します。
-- 通信先は GitHub Pages です。社内のサーバーに写しを置くなら、`url` に `templates.json` の場所を渡します。`.bin` のファイルも同じ場所に置きます。
-- 替わるのは、模様の型と、Grok の升目の癖の型だけです。C2PA の発行元のリスト、境目、調べ方が変わったときは、`tegakari` の更新が要ります。
-- 型が替わると、同じ画像でも結果が変わることがあります。結果を固定したいときは使わないでください。
+- `read` も `latestTemplates` も、画像のたびに呼んでかまいません。確かめに行くのは、プロセスごとに 1 日 1 回です。型が変わっていなければ 8 KB ほど、変わっていれば 1.6 MB ほどを受け取ります。リストは、いつも 130 KB ほどです。
+- 受け取るだけで、画像も使い方も送りません。`latestTemplates` と `latestTrust` を使わなければ、通信はしません。
+- 取ってこられないか、中身が壊れていれば、直前のものか内蔵のもので続け、1 時間後にまた確かめます。例外は投げません。失敗を知りたいときは、`latestTemplates({ onError })`、`createReader(wasm, () => latestTrust({ onError }))` のように渡します。
+- 通信先は GitHub Pages です。社内のサーバーに写しを置くなら、`url` に `templates.json` と `trust.json` の場所をそれぞれ渡します。`.bin` のファイルも、`templates.json` と同じ場所に置きます。
+- 替わるのは、模様の型、Grok の升目の癖の型、C2PA の発行元のリストです。境目や調べ方が変わったときは、`tegakari` の更新が要ります。
+- 型やリストが替わると、同じ画像でも結果が変わることがあります。結果を固定したいときは使わないでください。
 
 ### 平らな塗りの絵だと分かっているとき
 
@@ -153,7 +158,7 @@ const report = await inspect(bytes, pixels, { original, templates: await latestT
 
 ## 更新のしかた
 
-模様の型、C2PA の発行元のリスト、上の表は、GitHub Actions が毎週点検します。型が古くなったら作り直し、人の絵で誤りが出ないことを確かめてから、取り込みの依頼を作ります。取り込むかどうかは人が決めます。取り込むと、新しい版が npm に出て、`latestTemplates` で受け取る型も新しくなります。詳しくは [CONTRIBUTING.md](CONTRIBUTING.md) を見てください。
+模様の型、C2PA の発行元のリスト、上の表は、GitHub Actions が毎週点検します。型が古くなったら作り直し、人の絵で誤りが出ないことを確かめてから、取り込みの依頼を作ります。取り込むかどうかは人が決めます。取り込むと、新しい版が npm に出て、`latestTemplates` と `latestTrust`、コマンドの `--latest` で受け取るものも新しくなります。詳しくは [CONTRIBUTING.md](CONTRIBUTING.md) を見てください。
 
 個人が、できる範囲で続けているものです。返事や修正の約束はありません。1.0 になるまでは、版が上がったときに使い方が変わることがあります。
 

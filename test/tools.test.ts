@@ -254,6 +254,7 @@ test('発行元リストは、変わったときだけ渡す。おかしな中�
   expect(await fetchTrust(serve(more))).toEqual({ ...old, c2pa: more })
   await expect(fetchTrust(serve('<html>'))).rejects.toThrow('c2pa')
   await expect(fetchTrust(serve(old.c2pa.slice(0, 5000)))).rejects.toThrow()
+  await expect(fetchTrust(serve(old.c2pa.replace('\n-----BEGIN', '-----BEGIN')))).rejects.toThrow('c2pa') // 証明書の始まりが前の行とつながると、署名を読む部品は、その証明書を読まない
   await expect(fetchTrust(loader(async () => new Response('', { status: 404 }), 0))).rejects.toThrow('404')
 
   const was = (await Bun.file(`${dir}/package.json`).json()).version

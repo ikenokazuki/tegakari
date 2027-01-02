@@ -1,9 +1,10 @@
 import { expect, spyOn, test } from 'bun:test'
+import lists from '../data/trust.js'
 import { classify, createReader } from '../src/c2pa'
 import { bytes, chunk, fixtures, toPng } from './images'
 import { drawing } from './paint'
 
-const readSignature = await createReader(await Bun.file(new URL(import.meta.resolve('@contentauth/c2pa-wasm/c2pa.wasm'))).arrayBuffer())
+const wasm = await Bun.file(new URL(import.meta.resolve('@contentauth/c2pa-wasm/c2pa.wasm'))).arrayBuffer(), readSignature = await createReader(wasm)
 
 const c2pa = (name: string) => bytes(fixtures('c2pa').find(f => f.endsWith(name))!)
 const [google, testCert, plain] = await Promise.all([c2pa('google.png'), c2pa('test-cert.jpg'), toPng(drawing(480, 480))])
@@ -25,6 +26,14 @@ test('公式の発行元リストにある署名', async () => {
 })
 test('リストにない発行元', async () => {
   expect(await readSignature(testCert)).toMatchObject({ state: 'unknown', ai: null, issuer: 'C2PA Test Signing Cert' })
+})
+test('発行元のリストを返す関数を渡すと、内蔵のものの代わりに使う', async () => {
+  const read = await createReader(wasm, async () => ({ ...lists, c2pa: lists.interim })) // 暫定リストに Google はない
+  expect(await read(google)).toMatchObject({ state: 'unknown', ai: 'self', issuer: 'Google LLC' })
+  expect(await readSignature(google)).toMatchObject({ state: 'trusted' })
+})
+test('返した関数は、画像の配列の map にそのまま渡せる', async () => {
+  expect((await Promise.all([google, testCert].map(readSignature))).map(s => s?.state)).toEqual(['trusted', 'unknown'])
 })
 test('記録の後に、画素を 1 ビット変えた画像', async () => {
   expect(await readSignature(flip(google, find(google, 'IDAT').at + 5000))).toMatchObject({ state: 'broken', issuer: 'Google LLC' })
